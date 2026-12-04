@@ -12,7 +12,7 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("10");
+        PayloadRegistrar registrar = event.registrar("11");
 
         // Client handlers live in client-only classes; a lambda body is only linked when it
         // actually runs, which never happens on a dedicated server.

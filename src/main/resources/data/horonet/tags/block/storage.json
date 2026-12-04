@@ -56,6 +56,14 @@
     {
       "id": "ironchest:trapped_netherite_chest",
       "required": false
+    },
+    {
+      "id": "ironchest:dirt_chest",
+      "required": false
+    },
+    {
+      "id": "ironchest:trapped_dirt_chest",
+      "required": false
     }
   ]
 }

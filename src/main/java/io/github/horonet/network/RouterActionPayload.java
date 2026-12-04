@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 public record RouterActionPayload(BlockPos router, int action, long target, int value, String text)
         implements CustomPacketPayload {
     public static final int SET_SSID = 0;
+    /** IP configuration of a device: value = Ip.pack(ip, gateway, dns, dhcp ? 1 : 0). */
     public static final int SET_IP = 1;
     public static final int SET_HOST = 2;
     public static final int TOGGLE_TERMINAL = 3;
@@ -20,9 +21,10 @@ public record RouterActionPayload(BlockPos router, int action, long target, int 
     public static final int REMOVE_PLAYER = 6;
     public static final int SET_OPEN = 7;
     public static final int REFRESH = 8;
-    public static final int SET_SUBNET = 9;
-    public static final int SET_DHCP = 10;
-    public static final int SET_DNS = 11;
+    /** The router's interface address, text = "192.168.1.1". */
+    public static final int SET_INTERFACE = 9;
+    /** Every device without an address switches to DHCP. */
+    public static final int ALL_DHCP = 10;
 
     public static final Type<RouterActionPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(HoroNet.MODID, "router_action"));

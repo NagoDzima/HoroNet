@@ -13,6 +13,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -30,8 +32,8 @@ import net.neoforged.neoforge.items.ItemStackHandler;
  * vanilla only ever has one menu open, and this is it. Machines show the item slots they expose.
  */
 public class ManagerMenu extends AbstractContainerMenu {
-    /** At most this many slots of one device are shown (huge storages would not fit anyway). */
-    public static final int MAX_SLOTS_PER_LINK = 54;
+    /** At most this many slots of one device are shown (enough for the biggest Iron Chests: 108). */
+    public static final int MAX_SLOTS_PER_LINK = 216;
     public static final int BUTTON_BIND = 0;
     public static final int BUTTON_SETTINGS = 1;
     public static final int BUTTON_FOCUS = 100;
@@ -48,17 +50,23 @@ public class ManagerMenu extends AbstractContainerMenu {
         public final int start;
         public final int count;
         public final boolean placeable;
+        /** Backed by a real vanilla container ({@link DeviceSlot}); otherwise by its item handler ({@link ManagerSlot}). */
+        public final boolean vanilla;
         public int side;
         public int rank;
 
+        /** Server only: the container found when the terminal was opened. */
+        @Nullable DeviceSlot.Resolved resolved;
+
         LinkInfo(BlockPos pos, ResourceLocation block, String label, int start, int count, boolean placeable,
-                 int side, int rank) {
+                 boolean vanilla, int side, int rank) {
             this.pos = pos;
             this.block = block;
             this.label = label;
             this.start = start;
             this.count = count;
             this.placeable = placeable;
+            this.vanilla = vanilla;
             this.side = side;
             this.rank = rank;
         }
@@ -71,6 +79,7 @@ public class ManagerMenu extends AbstractContainerMenu {
     public final String ssid;
     private final int revision;
     @Nullable private final RouterBlockEntity router;
+    /** Per link: its item handler, or null for a vanilla container (DeviceSlot). */
     private final List<IItemHandler> handlers = new ArrayList<>();
     /** The device shown in the main window (shift-click from your inventory goes there first). */
     private int focus;
@@ -88,7 +97,18 @@ public class ManagerMenu extends AbstractContainerMenu {
             player.displayClientMessage(Component.translatable("horonet.net.no_access", router.ssid()), true);
             return;
         }
-        List<LinkInfo> infos = describe((ServerLevel) player.level(), router);
+        // the terminal is a client of the network: it needs a working IP configuration of its own
+        RouterBlockEntity.Device self = router.onlineClient(terminal);
+        if (self == null) {
+            router.scan();
+            self = router.onlineClient(terminal);
+        }
+        if (self == null) {
+            player.displayClientMessage(Component.translatable(router.configured()
+                    ? "horonet.net.terminal_offline" : "horonet.net.router_unconfigured"), true);
+            return;
+        }
+        List<LinkInfo> infos = describe((ServerLevel) player.level(), router, self);
         int revision = router.revision();
         String ssid = router.ssid();
         player.openMenu(new SimpleMenuProvider(
@@ -97,16 +117,20 @@ public class ManagerMenu extends AbstractContainerMenu {
                 buf -> write(buf, terminal, revision, ssid, infos));
     }
 
-    private static List<LinkInfo> describe(ServerLevel level, RouterBlockEntity router) {
+    private static List<LinkInfo> describe(ServerLevel level, RouterBlockEntity router, RouterBlockEntity.Device self) {
         List<LinkInfo> out = new ArrayList<>();
         int start = 0;
         for (RouterBlockEntity.Device d : router.terminalDevices()) {
             if (out.size() >= 64) {
                 break; // the client reads at most 64; never let the two disagree
             }
-            int count = Math.min(MAX_SLOTS_PER_LINK, LinkedHandler.slotsOf(level, d.pos));
-            out.add(new LinkInfo(d.pos, d.block, router.label(d), start, count,
-                    LinkedHandler.modifiable(level, d.pos), d.side, d.rank));
+            DeviceSlot.Resolved res = DeviceSlot.resolve(level, d.pos);
+            int count = Math.min(MAX_SLOTS_PER_LINK, res != null ? res.container().getContainerSize()
+                    : LinkedHandler.slotsOf(level, d.pos));
+            LinkInfo info = new LinkInfo(d.pos, d.block, router.label(d, self), start, count,
+                    res != null || LinkedHandler.modifiable(level, d.pos), res != null, d.side, d.rank);
+            info.resolved = res;
+            out.add(info);
             start += count;
         }
         return out;
@@ -124,6 +148,7 @@ public class ManagerMenu extends AbstractContainerMenu {
             buf.writeUtf(l.label, 32);
             buf.writeVarInt(l.count);
             buf.writeBoolean(l.placeable);
+            buf.writeBoolean(l.vanilla);
             buf.writeVarInt(l.side);
             buf.writeVarInt(l.rank);
         }
@@ -143,6 +168,25 @@ public class ManagerMenu extends AbstractContainerMenu {
         ServerLevel level = (ServerLevel) router.getLevel();
         for (int li = 0; li < infos.size(); li++) {
             LinkInfo l = infos.get(li);
+            if (l.vanilla) {
+                // the real container, so vanilla click handling and other mods' slot / container rules apply
+                DeviceSlot.Resolved res = l.resolved;
+                l.resolved = null;
+                Container c;
+                DeviceSlot.Live live;
+                if (res != null && res.container().getContainerSize() >= l.count && res.live().alive()) {
+                    c = res.container();
+                    live = res.live();
+                } else {
+                    c = new SimpleContainer(Math.max(1, l.count));
+                    live = DeviceSlot.Live.DEAD;
+                }
+                handlers.add(null);
+                for (int i = 0; i < l.count; i++) {
+                    addSlot(new DeviceSlot(c, i, li, live));
+                }
+                continue;
+            }
             IItemHandler h = new LinkedHandler(level, l.pos, l.count);
             handlers.add(h);
             for (int i = 0; i < l.count; i++) {
@@ -169,13 +213,23 @@ public class ManagerMenu extends AbstractContainerMenu {
             String label = buf.readUtf(32);
             int count = Math.min(MAX_SLOTS_PER_LINK, buf.readVarInt());
             boolean placeable = buf.readBoolean();
+            boolean vanilla = buf.readBoolean();
             int side = buf.readVarInt();
             int rank = buf.readVarInt();
-            links.add(new LinkInfo(pos, block, label, start, count, placeable, side, rank));
-            IItemHandler h = new ItemStackHandler(count);
-            handlers.add(h);
-            for (int i = 0; i < count; i++) {
-                addSlot(new ManagerSlot(h, i, li, placeable));
+            links.add(new LinkInfo(pos, block, label, start, count, placeable, vanilla, side, rank));
+            if (vanilla) {
+                // one container object per device, so client sorting mods treat each device as its own inventory
+                SimpleContainer c = new SimpleContainer(Math.max(1, count));
+                handlers.add(null);
+                for (int i = 0; i < count; i++) {
+                    addSlot(new DeviceSlot(c, i, li, null));
+                }
+            } else {
+                IItemHandler h = new ItemStackHandler(count);
+                handlers.add(h);
+                for (int i = 0; i < count; i++) {
+                    addSlot(new ManagerSlot(h, i, li, placeable));
+                }
             }
             start += count;
         }
@@ -204,7 +258,9 @@ public class ManagerMenu extends AbstractContainerMenu {
         // Network changes (new devices, addresses, names) do not close the terminal: its slots read the devices
         // live (a removed one is just empty), and reopening shows the new set.
         if (router.isRemoved() || router.getLevel() != player.level()
-                || router.getLevel().getBlockEntity(router.getBlockPos()) != router || !router.allows(player)) {
+                || router.getLevel().getBlockEntity(router.getBlockPos()) != router || !router.allows(player)
+                || !(router.getLevel().getBlockEntity(managerPos) instanceof TerminalBlockEntity)
+                || router.onlineClient(managerPos) == null) {
             return false;
         }
         double range = Config.SERVER.openRange.get() + CLOSE_MARGIN;
@@ -257,7 +313,8 @@ public class ManagerMenu extends AbstractContainerMenu {
     // ------------------------------------------------------------------ clicks on linked slots
 
     /**
-     * Every click on a slot of a linked block goes through the storage's own insert / extract, never through
+     * Slots of plain containers ({@link DeviceSlot}) are left to vanilla, exactly like a chest menu.
+     * Every click on a slot of any other linked block goes through the storage's own insert / extract, never through
      * vanilla's direct slot writes (which skip a machine's rules and, for storages that cannot be written
      * directly, could duplicate or delete items). Your own inventory slots stay fully vanilla.
      */
@@ -338,7 +395,10 @@ public class ManagerMenu extends AbstractContainerMenu {
             giveBack(h, i, out, player); // put it back, nothing changes
             return;
         }
-        h.insertItem(i, carried.copy(), false);
+        ItemStack left = h.insertItem(i, carried.copy(), false);
+        if (!left.isEmpty()) {
+            player.getInventory().placeItemBackInInventory(left);
+        }
         setCarried(out);
     }
 
@@ -382,8 +442,10 @@ public class ManagerMenu extends AbstractContainerMenu {
 
     /**
      * Shift-click. Out of a linked block: into your inventory. Out of your inventory: into the link shown in the
-     * main window first, then the docked ones. Always through the storage's own insert / extract (never by
-     * editing its stacks directly), so machines keep their rules and nothing is duplicated or lost.
+     * main window first, then the docked ones, then the tabs. Plain containers behave like a chest menu
+     * (moveItemStackTo over their slots, so slot rules apply); everything else goes through the storage's own
+     * insert / extract (never by editing its stacks directly), so machines keep their rules and nothing is
+     * duplicated or lost.
      */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
@@ -393,6 +455,19 @@ public class ManagerMenu extends AbstractContainerMenu {
         Slot slot = slots.get(index);
         if (!slot.hasItem()) {
             return ItemStack.EMPTY;
+        }
+        if (slot instanceof DeviceSlot) {
+            ItemStack stack = slot.getItem();
+            ItemStack copy = stack.copy();
+            if (!moveItemStackTo(stack, playerStart, playerStart + 36, true)) {
+                return ItemStack.EMPTY;
+            }
+            if (stack.isEmpty()) {
+                slot.setByPlayer(ItemStack.EMPTY);
+            } else {
+                slot.setChanged();
+            }
+            return copy;
         }
         if (slot instanceof ManagerSlot ms) {
             IItemHandler h = ms.getItemHandler();
@@ -416,23 +491,28 @@ public class ManagerMenu extends AbstractContainerMenu {
         }
         // from your inventory into the links
         ItemStack stack = slot.getItem();
-        ItemStack rest = stack.copy();
+        int before = stack.getCount();
         for (int li : shiftOrder()) {
+            if (stack.isEmpty()) {
+                break;
+            }
             LinkInfo l = links.get(li);
             IItemHandler h = handlers.get(li);
+            if (h == null) {
+                if (l.count > 0) {
+                    moveItemStackTo(stack, l.start, l.start + l.count, false);
+                }
+                continue;
+            }
+            ItemStack rest = stack.copy();
             for (int i = 0; i < l.count && !rest.isEmpty(); i++) {
                 rest = h.insertItem(i, rest, false);
             }
-            if (rest.isEmpty()) {
-                break;
-            }
+            stack.setCount(rest.getCount());
         }
-        int moved = stack.getCount() - rest.getCount();
-        if (moved <= 0) {
-            return ItemStack.EMPTY;
+        if (stack.getCount() != before) {
+            slot.setChanged();
         }
-        stack.shrink(moved);
-        slot.setChanged();
         return ItemStack.EMPTY;
     }
 
@@ -442,7 +522,13 @@ public class ManagerMenu extends AbstractContainerMenu {
      */
     @Override
     public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        return !(slot instanceof ManagerSlot) && super.canTakeItemForPickAll(stack, slot);
+        return !(slot instanceof TerminalSlot) && super.canTakeItemForPickAll(stack, slot);
+    }
+
+    /** Drag-splitting never writes into handler-backed storages (plain containers take it like a chest). */
+    @Override
+    public boolean canDragTo(Slot slot) {
+        return !(slot instanceof ManagerSlot) && super.canDragTo(slot);
     }
 
     /** Puts a stack back into the slot it came from; whatever does not fit goes to the player, never lost. */

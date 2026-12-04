@@ -222,3 +222,18 @@
   MOVE (extract/insert з поверненням)/MESSAGE), `ScenarioActions` (редагує власник мережі, без мережі — хто поставив).
   Пакети `ScenarioPayloads.Sync/Edit`, екран `client/ScenarioScreen`, розділ посібника `scenarios`.
 - Протокол `registrar("10")`. 0.12.0 у грі ще НЕ перевірена.
+
+## Стан на 0.13.0 (2026-12-04) — мережа як у Packet Tracer
+- Протокол `registrar("11")`. Лише /24; пристрої зберігають останній октет, UI приймає повні адреси (`network/Ip`).
+- Маршрутизатор: `subnet` ("" = не налаштовано) + `routerIp` (інтерфейс, SET_INTERFACE). Device: `dhcp`, `ip`,
+  `gateway`, `dns`, `client` (термінал), `online` = налаштовано && include && ip && gateway==routerIp && без конфлікту.
+  Сервери (`NetNodeBlockEntity`): `ip`, `enabled`, пул `poolStart/poolMax/poolGateway/poolDns`, `records`; кількох
+  серверів може бути багато (`dhcpServers`/`dnsServers`), працює той, що налаштований і без конфлікту адреси.
+- Ретранслятор приєднується лише до `link` (ставить власник через `RepeaterScreen`, ServiceActionPayload LINK/UNLINK).
+- Клієнт: `IpConfigScreen` (DHCP/Static), `RouterScreen` (інтерфейс, «Усі → DHCP»), `ServiceScreen`, `RepeaterScreen`.
+- Термінал має бути `onlineClient`; імена — через DNS із конфігурації терміналу (`label(d, viewer)`).
+  Ванільні скрині — `DeviceSlot` на справжньому Container (сумісність MouseTweaks/clientsort/AbsoluteOrder),
+  інше — `ManagerSlot` (IItemHandler); до 216 слотів на пристрій, прокрутка. Колесо над слотами віддається
+  MouseTweaks/clientsort, якщо вони є.
+- Причина невдалого pull — `NetPull.explain` в action bar. Корінь «не додається DNS»: три пакети підряд і flood guard.
+- Старі світи мігрують: пристрої → DHCP, routerIp = 1, якщо була підмережа. 0.13.0 у грі ще НЕ перевірена.

@@ -5,10 +5,11 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 /**
- * A slot of a linked block inside the Window Manager menu. The screen places it (x / y are moved by the
- * client layout) and hides the ones of tabs that are not shown ({@link #shown}).
+ * A slot of a device that is not a plain vanilla container (modded machines etc.) inside the terminal menu,
+ * backed by its item handler. Every click on it is handled by ManagerMenu.clicked() through insert / extract.
+ * Plain containers use {@link DeviceSlot} instead.
  */
-public class ManagerSlot extends SlotItemHandler {
+public class ManagerSlot extends SlotItemHandler implements TerminalSlot {
     /** Index of the link this slot belongs to. */
     public final int link;
     /** Can items be placed directly (the storage supports setting a slot)? Otherwise only taking works. */
@@ -23,18 +24,33 @@ public class ManagerSlot extends SlotItemHandler {
     }
 
     /**
-     * Vanilla's own placing (and drag-splitting) writes into the slot directly, which skips the storage's rules
-     * and is unsafe for storages that cannot be written that way. ManagerMenu.clicked() does every click on these
-     * slots itself through insert / extract, so vanilla is never allowed to place here.
+     * Truthful (the storage's own rule), so other mods see which items fit. Vanilla never writes here anyway:
+     * ManagerMenu.clicked() handles every click type on these slots itself, drag-splitting and pick-all included
+     * (ignored), and canDragTo() refuses them.
      */
     @Override
     public boolean mayPlace(ItemStack stack) {
-        return false;
+        return !stack.isEmpty() && getItemHandler().isItemValid(getSlotIndex(), stack);
     }
 
     /** Whether this storage takes items through clicks at all (only a hint for the screen). */
     public boolean placeable() {
         return placeable;
+    }
+
+    @Override
+    public int link() {
+        return link;
+    }
+
+    @Override
+    public boolean shown() {
+        return shown;
+    }
+
+    @Override
+    public void setShown(boolean shown) {
+        this.shown = shown;
     }
 
     @Override

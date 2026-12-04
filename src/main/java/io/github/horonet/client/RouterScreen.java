@@ -59,9 +59,7 @@ public class RouterScreen extends Screen {
     private final java.util.Map<Long, Float> boxAnim = new java.util.HashMap<>();
 
     @Nullable private EditBox ssidBox;
-    @Nullable private EditBox subnetBox;
-    @Nullable private EditBox dhcpBox;
-    @Nullable private EditBox dnsBox;
+    @Nullable private EditBox ifaceBox;
 
     private static int num(@Nullable EditBox b) {
         try {
@@ -126,9 +124,7 @@ public class RouterScreen extends Screen {
         editor = null;
         ssidBox = null;
         nameBox = null;
-        subnetBox = null;
-        dhcpBox = null;
-        dnsBox = null;
+        ifaceBox = null;
         int x = left + 8;
         for (Tab t : Tab.values()) {
             Button b = Button.builder(Component.translatable("horonet.router.tab." + t.name().toLowerCase()), btn -> {
@@ -168,36 +164,25 @@ public class RouterScreen extends Screen {
             add.active = owner;
             addRenderableWidget(add);
         } else if (tab == Tab.NETWORK) {
-            subnetBox = new EditBox(font, left + 110, top + 80, 80, 16, Component.empty());
-            subnetBox.setMaxLength(11);
-            subnetBox.setFilter(s -> s.matches("[0-9.]*"));
-            subnetBox.setValue(data.subnet());
-            subnetBox.setEditable(owner);
-            addRenderableWidget(subnetBox);
-            int pre = font.width(data.subnet() + ".");
-            dhcpBox = new EditBox(font, left + 110 + pre, top + 100, 30, 16, Component.empty());
-            dhcpBox.setMaxLength(3);
-            dhcpBox.setFilter(s -> s.matches("[0-9]{0,3}"));
-            dhcpBox.setValue(data.dhcpIp() > 0 ? String.valueOf(data.dhcpIp()) : "");
-            dhcpBox.setHint(Component.literal("2").withStyle(ChatFormatting.DARK_GRAY));
-            dhcpBox.setEditable(owner);
-            addRenderableWidget(dhcpBox);
-            dnsBox = new EditBox(font, left + 110 + pre, top + 120, 30, 16, Component.empty());
-            dnsBox.setMaxLength(3);
-            dnsBox.setFilter(s -> s.matches("[0-9]{0,3}"));
-            dnsBox.setValue(data.dnsIp() > 0 ? String.valueOf(data.dnsIp()) : "");
-            dnsBox.setHint(Component.literal("3").withStyle(ChatFormatting.DARK_GRAY));
-            dnsBox.setEditable(owner);
-            addRenderableWidget(dnsBox);
+            // the interface, like "interface Gig0/0 / ip address 192.168.1.1 255.255.255.0"
+            ifaceBox = new EditBox(font, left + 130, top + 80, 100, 16, Component.empty());
+            ifaceBox.setMaxLength(15);
+            ifaceBox.setFilter(v -> v.matches("[0-9.]*"));
+            ifaceBox.setValue(data.full(data.routerIp()));
+            ifaceBox.setHint(Component.literal("192.168.1.1").withStyle(ChatFormatting.DARK_GRAY));
+            ifaceBox.setEditable(owner);
+            addRenderableWidget(ifaceBox);
             Button apply = Button.builder(Component.translatable("horonet.router.apply"), b -> {
-                if (!subnetBox.getValue().equals(data.subnet())) {
-                    send(RouterActionPayload.SET_SUBNET, 0, 0, subnetBox.getValue());
+                if (ifaceBox != null && !ifaceBox.getValue().isBlank()) {
+                    send(RouterActionPayload.SET_INTERFACE, 0, 0, ifaceBox.getValue().strip());
                 }
-                send(RouterActionPayload.SET_DHCP, 0, num(dhcpBox), "");
-                send(RouterActionPayload.SET_DNS, 0, num(dnsBox), "");
-            }).bounds(left + W - 98, top + 120, 90, 16).build();
+            }).bounds(left + 236, top + 80, 54, 16).build();
             apply.active = owner;
             addRenderableWidget(apply);
+            Button all = Button.builder(Component.translatable("horonet.router.all_dhcp"),
+                    b -> send(RouterActionPayload.ALL_DHCP, 0, 0, "")).bounds(left + 10, top + 120, 180, 16).build();
+            all.active = owner && data.configured();
+            addRenderableWidget(all);
             ssidBox = new EditBox(font, left + 10, top + 58, 180, 16, Component.translatable("horonet.router.ssid"));
             ssidBox.setMaxLength(24);
             ssidBox.setValue(data.ssid());
@@ -213,7 +198,7 @@ public class RouterScreen extends Screen {
         }
     }
 
-    private void send(int action, long target, int value, String text) {
+    void send(int action, long target, int value, String text) {
         if (minecraft != null && minecraft.getConnection() != null) {
             PacketDistributor.sendToServer(new RouterActionPayload(data.router(), action, target, value, text));
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
@@ -274,13 +259,13 @@ public class RouterScreen extends Screen {
         List<RouterSyncPayload.Entry> list = data.devices();
         int hy = top + 42;
         g.drawString(font, Component.translatable("horonet.router.col.address"), left + COL_IP, hy, GREY, false);
-        g.drawString(font, Component.translatable(data.dns() ? "horonet.router.col.name" : "horonet.router.col.name_off"),
+        g.drawString(font, Component.translatable(data.dnsServers() > 0 ? "horonet.router.col.name" : "horonet.router.col.name_off"),
                 left + COL_NAME, hy, GREY, false);
         centred(g, Component.translatable("horonet.router.col.terminal"), left + COL_TERM + 6, hy);
         centred(g, Component.translatable("horonet.router.col.include"), left + COL_INCL + 6, hy);
         // one line that explains the whole tab
         Component help = Component.translatable(!data.owner() ? "horonet.router.owner_only"
-                : data.dhcp() ? "horonet.router.help.dhcp" : "horonet.router.help.static");
+                : !data.configured() ? "horonet.net.router_unconfigured" : "horonet.router.help.ipconfig");
         g.drawString(font, font.plainSubstrByWidth(help.getString(), W - 16), left + 8, top + height2 - 14, GREY, false);
         if (list.isEmpty()) {
             g.drawString(font, Component.translatable("horonet.router.no_devices"), left + 10, rowY(0) + 4, 0xFF8B3030, false);
@@ -306,26 +291,32 @@ public class RouterScreen extends Screen {
                 g.renderOutline(left + COL_NAME - 2, y, COL_TERM - COL_NAME - 6, 16, 0xFFFFFFFF);
             }
             if (!editingIp) {
-                String ip = e.ip() > 0 ? data.subnet() + "." + e.ip()
-                        : Component.translatable("horonet.router.no_address").getString();
-                int color = !e.include() ? 0xFF909090 : e.ip() > 0 ? 0xFF2E7D32 : 0xFFB08000;
-                g.drawString(font, ip, left + COL_IP, y + 5, color, false);
+                String ip = e.ip() > 0 ? data.full(e.ip()) : Component.translatable(e.dhcp()
+                        ? "horonet.router.dhcp_wait" : "horonet.router.no_address").getString();
+                int color = !e.include() ? 0xFF909090 : e.online() ? 0xFF2E7D32 : e.ip() > 0 ? 0xFF8B3030 : 0xFFB08000;
+                g.drawString(font, font.plainSubstrByWidth(ip, COL_NAME - COL_IP - 18), left + COL_IP, y + 5, color, false);
+                g.drawString(font, e.dhcp() ? "D" : "S", left + COL_NAME - 14, y + 5, e.dhcp() ? 0xFF3F6FB5 : GREY, false);
             }
-            if (data.dns()) {
+            if (data.dnsServers() > 0) {
                 String nm = e.host().isEmpty() ? "—" : e.host();
                 g.drawString(font, font.plainSubstrByWidth(nm, COL_TERM - COL_NAME - 10), left + COL_NAME, y + 5,
                         e.host().isEmpty() ? GREY : TEXT, false);
             }
-            box(g, left + COL_TERM, y + 2, anim(e.pos().asLong() * 2, e.terminal()), 0xFF3F6FB5);
+            if (!e.client()) {
+                box(g, left + COL_TERM, y + 2, anim(e.pos().asLong() * 2, e.terminal()), 0xFF3F6FB5);
+            }
             box(g, left + COL_INCL, y + 2, anim(e.pos().asLong() * 2 + 1, e.include()), 0xFF2E7D32);
             if (in(mx, my, left + 6, y, 20, 16)) {
                 tip = BuiltInRegistries.BLOCK.get(e.block()).getName().copy()
                         .append(Component.literal("  " + e.pos().toShortString()).withStyle(ChatFormatting.GRAY));
-            } else if (overIp) {
-                tip = Component.translatable(data.dhcp() ? "horonet.router.tip.ip_dhcp" : "horonet.router.tip.ip_static");
+            } else if (overIp || in(mx, my, left + COL_IP - 2, y, COL_NAME - COL_IP - 4, 16)) {
+                String why = IpConfigScreen.reason(data, e);
+                tip = Component.translatable(why == null ? "horonet.ip.online" : why).copy()
+                        .append(Component.literal(" · ").append(Component.translatable("horonet.router.tip.ipconfig")
+                                .withStyle(ChatFormatting.GRAY)));
             } else if (overName) {
                 tip = Component.translatable("horonet.router.tip.name");
-            } else if (in(mx, my, left + COL_TERM, y, 12, 16)) {
+            } else if (!e.client() && in(mx, my, left + COL_TERM, y, 12, 16)) {
                 tip = Component.translatable("horonet.router.tip.terminal");
             } else if (in(mx, my, left + COL_INCL, y, 12, 16)) {
                 tip = Component.translatable("horonet.router.tip.include");
@@ -398,24 +389,21 @@ public class RouterScreen extends Screen {
 
     private void renderNetwork(GuiGraphics g) {
         g.drawString(font, Component.translatable("horonet.router.ssid"), left + 10, top + 46, GREY, false);
-        g.drawString(font, Component.translatable("horonet.router.subnet"), left + 10, top + 84, GREY, false);
-        g.drawString(font, Component.translatable("horonet.router.dhcp_field"), left + 10, top + 104, GREY, false);
-        g.drawString(font, Component.translatable("horonet.router.dns_field"), left + 10, top + 124, GREY, false);
-        g.drawString(font, data.subnet() + ".", left + 110, top + 104, TEXT, false);
-        g.drawString(font, data.subnet() + ".", left + 110, top + 124, TEXT, false);
+        g.drawString(font, Component.translatable("horonet.router.iface"), left + 10, top + 84, GREY, false);
+        g.drawString(font, Component.translatable("horonet.ip.field.mask"), left + 10, top + 104, GREY, false);
+        g.drawString(font, io.github.horonet.network.Ip.MASK + "  (/24)", left + 132, top + 104, TEXT, false);
         int y = top + 144;
-        int withIp = 0;
+        int online = 0;
         for (RouterSyncPayload.Entry e : data.devices()) {
-            if (e.ip() > 0 && e.include()) {
-                withIp++;
+            if (e.online()) {
+                online++;
             }
         }
-        line(g, y, Component.translatable("horonet.router.info.dhcp" + data.dhcpState(), data.subnet() + "." + data.dhcpIp()),
-                data.dhcpState() == 2 ? 0xFF2E7D32 : data.dhcpState() == 1 ? 0xFF8B3030 : GREY);
-        line(g, y + 12, Component.translatable("horonet.router.info.dns" + data.dnsState(), data.subnet() + "." + data.dnsIp()),
-                data.dnsState() == 2 ? 0xFF2E7D32 : data.dnsState() == 1 ? 0xFF8B3030 : GREY);
+        line(g, y, Component.translatable(data.configured() ? "horonet.router.info.iface_up" : "horonet.router.info.iface_down",
+                data.full(data.routerIp())), data.configured() ? 0xFF2E7D32 : 0xFF8B3030);
+        line(g, y + 12, Component.translatable("horonet.router.info.servers", data.dhcpServers(), data.dnsServers()), TEXT);
         line(g, y + 24, Component.translatable("horonet.router.info.coverage", data.coverage(), data.repeaters()), TEXT);
-        line(g, y + 36, Component.translatable("horonet.router.info.devices", data.devices().size(), withIp), TEXT);
+        line(g, y + 36, Component.translatable("horonet.router.info.devices", data.devices().size(), online), TEXT);
     }
 
     private void line(GuiGraphics g, int y, Component c, int color) {
@@ -452,7 +440,7 @@ public class RouterScreen extends Screen {
                     return true;
                 }
                 if (in(mx, my, left + COL_IP - 2, y, COL_NAME - COL_IP - 4, 16)) {
-                    startEdit(1, pos, left + COL_IP - 2, y + 1, 60, e.ip() > 0 ? String.valueOf(e.ip()) : "");
+                    minecraft.setScreen(new IpConfigScreen(this, data, e));
                     return true;
                 }
 
@@ -507,11 +495,7 @@ public class RouterScreen extends Screen {
         }
         String v = editor.getValue().strip();
         if (!v.equals(editStart)) {
-            if (editKind == 1 && (v.isEmpty() || validIp(v))) {
-                send(RouterActionPayload.SET_IP, editPos, v.isEmpty() ? 0 : Integer.parseInt(v), "");
-            } else if (editKind == 2 && v.matches("[a-zA-Z0-9][a-zA-Z0-9-]{0,23}")) {
-                send(RouterActionPayload.SET_HOST, editPos, 0, v);
-            }
+            // (cell editing is no longer used: addresses are set in the IP configuration dialog)
         }
         editor = null;
         editKind = 0;

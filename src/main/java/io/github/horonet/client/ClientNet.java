@@ -9,6 +9,14 @@ public final class ClientNet {
 
     public static void openService(io.github.horonet.network.ServiceSyncPayload payload) {
         Minecraft mc = Minecraft.getInstance();
+        if (payload.kind() == io.github.horonet.network.ServiceSyncPayload.REPEATER) {
+            if (mc.screen instanceof RepeaterScreen open && open.pos().equals(payload.pos())) {
+                open.update(payload);
+            } else {
+                mc.setScreen(new RepeaterScreen(payload));
+            }
+            return;
+        }
         if (mc.screen instanceof ServiceScreen open && open.pos().equals(payload.pos())) {
             open.update(payload);
             return;
@@ -27,6 +35,10 @@ public final class ClientNet {
 
     public static void openRouter(RouterSyncPayload payload) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof IpConfigScreen dialog && dialog.parent().router().equals(payload.router())) {
+            dialog.parent().update(payload); // the dialog stays; its router screen gets the fresh data
+            return;
+        }
         if (mc.screen instanceof RouterScreen open && open.router().equals(payload.router())) {
             open.update(payload);
             return;

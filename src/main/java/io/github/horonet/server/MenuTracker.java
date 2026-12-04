@@ -388,6 +388,13 @@ public final class MenuTracker {
                 }
             }
             pullFromNetwork(player, inputs, deficit, touched);
+            boolean missing = false;
+            for (int d : deficit) {
+                missing |= d > 0;
+            }
+            if (missing && touched.isEmpty()) {
+                io.github.horonet.lan.NetPull.explain(player);
+            }
             if (!touched.isEmpty()) {
                 player.containerMenu.broadcastChanges();
                 if (player.containerMenu != player.inventoryMenu) {

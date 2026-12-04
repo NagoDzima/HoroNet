@@ -81,6 +81,24 @@ public final class NetPull {
         return hash;
     }
 
+    /** Tells the player why the network gave nothing (shown when recipe fill still misses items). */
+    public static void explain(ServerPlayer player) {
+        RouterBlockEntity r = NetIndex.covering(player.level(), player.blockPosition());
+        String key;
+        if (r == null) {
+            key = "horonet.pull.why.no_network";
+        } else if (!r.allows(player)) {
+            key = "horonet.pull.why.no_access";
+        } else if (!r.configured()) {
+            key = "horonet.net.router_unconfigured";
+        } else if (sources(player, r, new ArrayList<>()).isEmpty()) {
+            key = "horonet.pull.why.no_storage";
+        } else {
+            key = "horonet.pull.why.missing";
+        }
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key), true);
+    }
+
     /** How many of this item the player's main inventory can still take. */
     public static int roomFor(Inventory inv, ItemStack stack) {
         int room = 0;

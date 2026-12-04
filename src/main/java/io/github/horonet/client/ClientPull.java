@@ -100,7 +100,7 @@ public final class ClientPull {
         // the JEI / EMI recipe screen may be on top, so look at the menu rather than the screen
         if (player.containerMenu != player.inventoryMenu) {
             for (Slot slot : player.containerMenu.slots) {
-                if (slot instanceof io.github.horonet.terminal.ManagerSlot && !NETWORK.isEmpty()) {
+                if (slot instanceof io.github.horonet.terminal.TerminalSlot && !NETWORK.isEmpty()) {
                     continue; // a terminal's slots are network devices: already counted in NETWORK
                 }
                 if (!(slot.container instanceof Inventory) && slot.hasItem()

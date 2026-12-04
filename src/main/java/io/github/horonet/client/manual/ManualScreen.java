@@ -82,7 +82,7 @@ public class ManualScreen extends Screen {
         this.startChapter = chapter;
         this.parent = parent;
         chapters.add(new Chapter("first", new ItemStack(HoroRegistry.ROUTER_ITEM.get()), 0xFF3F8F5A,
-                new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "cov", "p2"}));
+                new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "cov", "p2"}));
         chapters.add(new Chapter("router", new ItemStack(HoroRegistry.ROUTER_ITEM.get()), GOLD,
                 new String[] {"p1", "cov", "p2", "p3", "recipe:router"}));
         chapters.add(new Chapter("addresses", new ItemStack(HoroRegistry.DHCP_ITEM.get()), 0xFF2E7D32,

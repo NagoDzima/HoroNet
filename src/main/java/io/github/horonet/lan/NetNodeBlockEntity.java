@@ -3,6 +3,7 @@ package io.github.horonet.lan;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -10,20 +11,33 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Repeaters, DHCP and DNS servers. Servers are configured like real ones: their own address in the network,
- * a DHCP address pool (and an on / off switch), DNS name records. A server only works when the router points to
- * its address.
+ * Repeaters, DHCP and DNS servers, configured like in Cisco Packet Tracer:
+ * <ul>
+ *   <li>servers have a static address of their own and a service switch;</li>
+ *   <li>DHCP: a pool (default gateway, DNS server, start address, maximum number of users);</li>
+ *   <li>DNS: a table of A records (name -> address);</li>
+ *   <li>repeaters: the router they were connected to by a player (nothing joins by itself).</li>
+ * </ul>
  */
 public class NetNodeBlockEntity extends BlockEntity {
-    /** This server's own address (last part), 0 = not set. */
+    /** Own address (last part), 0 = not configured. */
     int ip;
-    /** DHCP: handing out addresses. */
+    /** Service on / off (DHCP and DNS). */
     boolean enabled = true;
-    /** DHCP: the addresses it hands out (last parts). */
-    int poolStart = 100;
-    int poolEnd = 199;
+    /** DHCP pool: first address and how many clients at most. */
+    int poolStart;
+    int poolMax = 50;
+    /** DHCP pool: what clients are told (last parts), 0 = empty. */
+    int poolGateway;
+    int poolDns;
     /** DNS: address (last part) -> name. */
     final Map<Integer, String> records = new LinkedHashMap<>();
+    /** Who placed it (DHCP / DNS): only they configure it, and only their own routers use it. */
+    @Nullable java.util.UUID owner;
+    /** Repeater: the router it was connected to. */
+    @Nullable BlockPos link;
+    /** Computed by the router's scan: the server answers (address set, no conflict, service on). */
+    boolean online;
 
     public NetNodeBlockEntity(BlockPos pos, BlockState state) {
         super(HoroRegistry.NET_NODE_BE.get(), pos, state);
@@ -35,6 +49,11 @@ public class NetNodeBlockEntity extends BlockEntity {
 
     public int ip() {
         return ip;
+    }
+
+    /** Last address of the DHCP pool. */
+    int poolEnd() {
+        return poolStart <= 0 ? 0 : Math.min(254, poolStart + Math.max(1, poolMax) - 1);
     }
 
     @Override
@@ -67,38 +86,62 @@ public class NetNodeBlockEntity extends BlockEntity {
         tag.putInt("ip", ip);
         tag.putBoolean("enabled", enabled);
         tag.putInt("poolStart", poolStart);
-        tag.putInt("poolEnd", poolEnd);
+        tag.putInt("poolMax", poolMax);
+        tag.putInt("poolGateway", poolGateway);
+        tag.putInt("poolDns", poolDns);
         CompoundTag recs = new CompoundTag();
         records.forEach((k, v) -> recs.putString(String.valueOf(k), v));
         tag.put("records", recs);
+        if (link != null) {
+            tag.putLong("link", link.asLong());
+        }
+        if (owner != null) {
+            tag.putUUID("owner", owner);
+        }
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        int v = tag.getInt("ip");
-        ip = v >= 2 && v <= 254 ? v : 0;
+        ip = octet(tag.getInt("ip"));
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
-        poolStart = tag.contains("poolStart") ? clamp(tag.getInt("poolStart")) : 100;
-        poolEnd = tag.contains("poolEnd") ? clamp(tag.getInt("poolEnd")) : 199;
-        if (poolEnd < poolStart) {
-            poolEnd = poolStart;
+        poolStart = octet(tag.getInt("poolStart"));
+        if (tag.contains("poolMax")) {
+            poolMax = Math.max(1, Math.min(254, tag.getInt("poolMax")));
+        } else if (tag.contains("poolEnd")) { // 0.12: start..end
+            poolMax = Math.max(1, Math.min(254, tag.getInt("poolEnd") - poolStart + 1));
         }
+        poolGateway = octet(tag.getInt("poolGateway"));
+        if (!tag.contains("poolMax") && poolStart > 0 && poolGateway == 0) {
+            poolGateway = 1; // 0.12 pools had no gateway; old routers migrate to .1
+        }
+        poolDns = octet(tag.getInt("poolDns"));
         records.clear();
         CompoundTag recs = tag.getCompound("records");
         for (String k : recs.getAllKeys()) {
             try {
                 int a = Integer.parseInt(k);
-                if (a >= 2 && a <= 254 && records.size() < 256) {
+                if (a >= 1 && a <= 254 && records.size() < 256) {
                     records.put(a, RouterBlockEntity.cleanHost(recs.getString(k)));
                 }
             } catch (NumberFormatException ignored) {
                 // a broken record is dropped
             }
         }
+        link = tag.contains("link") ? BlockPos.of(tag.getLong("link")) : null;
+        owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
     }
 
-    private static int clamp(int v) {
-        return Math.max(RouterBlockEntity.FIRST_DEVICE_IP, Math.min(254, v));
+    /** Owner check; an unowned (pre-0.13) server is claimed by the first network owner who edits it. */
+    boolean ownedBy(java.util.UUID id) {
+        if (owner == null) {
+            owner = id;
+            setChanged();
+        }
+        return owner.equals(id);
+    }
+
+    static int octet(int v) {
+        return v >= 1 && v <= 254 ? v : 0;
     }
 }

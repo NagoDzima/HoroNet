@@ -1,6 +1,7 @@
 package io.github.horonet.lan;
 
 import io.github.horonet.Config;
+import io.github.horonet.network.Ip;
 import io.github.horonet.network.RouterActionPayload;
 import io.github.horonet.network.RouterSyncPayload;
 import java.util.ArrayList;
@@ -34,12 +35,16 @@ public final class NetActions {
             }
             String name = r.dnsName(d.ip);
             devices.add(new RouterSyncPayload.Entry(d.pos, d.block, d.ip, name != null ? name : "", d.include,
-                    d.terminal, d.storage));
+                    d.terminal, d.storage, d.dhcp, d.gateway, d.dns, d.online, d.client));
         }
         int side = 2 * Config.SERVER.routerRadius.get() + 1;
-        return new RouterSyncPayload(r.getBlockPos(), r.isOwner(player), r.ssid(), r.subnet(), r.ownerName(),
-                r.isOpen(), r.hasDhcp(), r.hasDns(), r.repeaters().size(), side, allowed, devices,
-                r.dhcpIp(), r.dnsIp(), r.dhcpState(), r.dnsState());
+        return new RouterSyncPayload(r.getBlockPos(), r.isOwner(player), r.ssid(), r.subnet(), r.routerIp(),
+                r.ownerName(), r.isOpen(), r.dhcpServerCount(), r.dnsServerCount(), r.repeaters().size(), side,
+                allowed, devices);
+    }
+
+    private static int octet(int v) {
+        return v >= 1 && v <= 254 ? v : 0;
     }
 
     private static final java.util.Map<java.util.UUID, Long> LAST = new java.util.HashMap<>();
@@ -75,19 +80,26 @@ public final class NetActions {
                 }
             }
             case RouterActionPayload.SET_IP -> {
-                if (d != null && a.value() != 0 && (a.value() < RouterBlockEntity.FIRST_DEVICE_IP || a.value() > 254)) {
-                    player.displayClientMessage(Component.translatable("horonet.net.ip_range"), true);
-                } else if (d != null && !r.setIp(d, a.value())) {
-                    player.displayClientMessage(Component.translatable("horonet.net.ip_taken", r.address(a.value())), true);
+                int v = a.value();
+                boolean dhcp = io.github.horonet.network.Ip.unpack(v, 3) != 0;
+                int ip = octet(io.github.horonet.network.Ip.unpack(v, 0));
+                int gw = octet(io.github.horonet.network.Ip.unpack(v, 1));
+                int dns = octet(io.github.horonet.network.Ip.unpack(v, 2));
+                if (d != null && !r.configured()) {
+                    player.displayClientMessage(Component.translatable("horonet.net.router_unconfigured"), true);
+                } else if (d != null && !r.setConfig(d, dhcp, ip, gw, dns)) {
+                    player.displayClientMessage(Component.translatable("horonet.net.ip_taken", r.address(ip)), true);
                 }
             }
-            case RouterActionPayload.SET_SUBNET -> {
-                if (!r.setSubnet(text)) {
-                    player.displayClientMessage(Component.translatable("horonet.net.subnet_bad"), true);
+            case RouterActionPayload.SET_INTERFACE -> {
+                int[] want = Ip.parse(text);
+                if (want != null && want[3] != r.routerIp() && Ip.subnetOf(want).equals(r.subnet()) && r.ipTaken(want[3], r)) {
+                    player.displayClientMessage(Component.translatable("horonet.net.ip_taken", text), true);
+                } else if (!r.setInterface(text)) {
+                    player.displayClientMessage(Component.translatable("horonet.net.interface_bad"), true);
                 }
             }
-            case RouterActionPayload.SET_DHCP -> r.setDhcpIp(a.value());
-            case RouterActionPayload.SET_DNS -> r.setDnsIp(a.value());
+            case RouterActionPayload.ALL_DHCP -> r.allToDhcp();
             case RouterActionPayload.TOGGLE_TERMINAL -> {
                 if (d != null) {
                     r.toggleTerminal(d);
@@ -95,7 +107,9 @@ public final class NetActions {
             }
             case RouterActionPayload.TOGGLE_INCLUDE -> {
                 if (d != null) {
-                    r.toggleInclude(d);
+                    if (!r.toggleInclude(d)) {
+                        player.displayClientMessage(Component.translatable("horonet.net.ip_taken", r.address(d.ip)), true);
+                    }
                 }
             }
             case RouterActionPayload.ADD_PLAYER -> {

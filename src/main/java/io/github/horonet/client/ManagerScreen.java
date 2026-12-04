@@ -2,7 +2,7 @@ package io.github.horonet.client;
 
 import io.github.horonet.Config;
 import io.github.horonet.terminal.ManagerMenu;
-import io.github.horonet.terminal.ManagerSlot;
+import io.github.horonet.terminal.TerminalSlot;
 import io.github.horonet.terminal.TerminalBlockEntity;
 import io.github.horonet.mixin.SlotAccessor;
 import io.github.horonet.network.ManagerLayoutPayload;
@@ -22,6 +22,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -37,6 +38,10 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
     private static final int TITLE_BAR = 14;
     private static final int TEXT = 0xFF404040;
     private static final int MAIN_W = 176;
+    /** Room a scrollbar takes next to a grid. */
+    private static final int SCROLLBAR = 8;
+    /** Fixed height of the main window besides its device grid: title, inventory title, inventory, hotbar. */
+    private static final int MAIN_EXTRA = 18 + 14 + 54 + 4 + 18 + 7;
 
     private final int n;
     private final int[] sides;
@@ -61,6 +66,13 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
     private Plan dragBase;
     /** pos.asLong() -> link index. */
     private final Map<Long, Integer> linkByPos = new HashMap<>();
+    /** Per link: the first visible row of its grid. */
+    private final int[] scroll;
+    /** The link whose scrollbar is being dragged (-1: none). */
+    private int scrollDrag = -1;
+    /** Mods that use the mouse wheel over slots (then the wheel scrolls a grid only off its slots). */
+    private static final boolean WHEEL_MODS = ModList.get().isLoaded("mousetweaks")
+            || ModList.get().isLoaded("clientsort");
 
     /** One computed layout. Rects are absolute screen coordinates {x, y, w, h}. */
     private static final class Plan {
@@ -71,6 +83,8 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         final List<WindowLayout.Tab> tabRects = new ArrayList<>();
         int[] main = new int[4];
         int focus = -1;
+        /** Rows of the focused device shown in the main window. */
+        int mainVis;
         int gridEnd;
         int tabRows;
     }
@@ -82,6 +96,7 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         this.n = menu.links.size();
         this.sides = new int[n];
         this.ranks = new int[n];
+        this.scroll = new int[n];
         for (int i = 0; i < n; i++) {
             sides[i] = menu.links.get(i).side;
             ranks[i] = menu.links.get(i).rank;
@@ -109,20 +124,61 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         place(plan, false);
     }
 
+    /** 9 columns up to 81 slots (a 9x9 grid), 12 for bigger storages (Iron Chests: 108 = 12x9). */
     private static int cols(int count) {
-        return count <= 0 ? 1 : Math.min(9, count);
+        return count <= 0 ? 1 : count <= 81 ? Math.min(9, count) : 12;
     }
 
     private static int rows(int count) {
-        return count <= 0 ? 1 : (count + 8) / 9;
+        if (count <= 0) {
+            return 1;
+        }
+        int c = cols(count);
+        return (count + c - 1) / c;
+    }
+
+    private int count(int link) {
+        return menu.links.get(link).count;
+    }
+
+    /** Rows of a docked window that fit on the screen (more scroll). */
+    private int dockVis(int link) {
+        return Math.min(rows(count(link)), Math.max(1, (this.height - 4 - TITLE_BAR - 11) / 18));
+    }
+
+    private static int tabTop(int tabRows) {
+        return tabRows == 0 ? 2 : WindowLayout.TAB_SPACE + (tabRows - 1) * (WindowLayout.TAB_H + 1);
+    }
+
+    private static int tabRows(int tabs) {
+        return tabs == 0 ? 0 : (tabs + TABS_PER_ROW - 1) / TABS_PER_ROW;
+    }
+
+    /** Rows of the focused device that fit in the main window with your inventory below (more scroll). */
+    private int mainVis(int link, int tabRows) {
+        int fit = Math.max(1, (this.height - 2 - tabTop(tabRows) - MAIN_EXTRA) / 18);
+        return Math.min(rows(count(link)), fit);
+    }
+
+    private int gridW(int link, int vis) {
+        int count = count(link);
+        return cols(count) * 18 + (rows(count) > vis ? SCROLLBAR : 0);
+    }
+
+    private int mainW(int focus, int tabRows) {
+        return focus < 0 ? MAIN_W : Math.max(MAIN_W, 14 + gridW(focus, mainVis(focus, tabRows)));
     }
 
     private int panelW(int link) {
-        return Math.max(110, 14 + cols(menu.links.get(link).count) * 18);
+        return Math.max(110, 14 + gridW(link, dockVis(link)));
     }
 
     private int panelH(int link) {
-        return TITLE_BAR + 4 + rows(menu.links.get(link).count) * 18 + 7;
+        return TITLE_BAR + 4 + dockVis(link) * 18 + 7;
+    }
+
+    private static int pickFocus(List<Integer> tabs, int want) {
+        return tabs.contains(want) ? want : tabs.isEmpty() ? -1 : tabs.get(0);
     }
 
     private List<Integer> column(int[] s, int[] r, int side) {
@@ -163,7 +219,8 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         for (int guard = 0; guard < 64; guard++) {
             int lw = width(p.left);
             int rw = width(p.right);
-            int total = MAIN_W + (lw > 0 ? lw + GAP : 0) + (rw > 0 ? rw + GAP : 0);
+            int mw = mainW(pickFocus(p.tabs, wantFocus), tabRows(p.tabs.size()));
+            int total = mw + (lw > 0 ? lw + GAP : 0) + (rw > 0 ? rw + GAP : 0);
             boolean fits = (p.left.isEmpty() && p.right.isEmpty() || total <= this.width - 2 * reserve)
                     && height(p.left) <= this.height - 4 && height(p.right) <= this.height - 4;
             if (fits) {
@@ -179,28 +236,30 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
             p.tabs.add(from.remove(from.size() - 1));
         }
 
-        p.focus = p.tabs.contains(wantFocus) ? wantFocus : p.tabs.isEmpty() ? -1 : p.tabs.get(0);
-        int tabRows = p.tabs.isEmpty() ? 0 : (p.tabs.size() + TABS_PER_ROW - 1) / TABS_PER_ROW;
+        p.focus = pickFocus(p.tabs, wantFocus);
+        int tabRows = tabRows(p.tabs.size());
         p.tabRows = tabRows;
 
         // the main window: [focused block grid] + your inventory
-        int gridEnd = p.focus >= 0 ? 18 + rows(menu.links.get(p.focus).count) * 18 : 14;
+        p.mainVis = p.focus >= 0 ? mainVis(p.focus, tabRows) : 0;
+        int gridEnd = p.focus >= 0 ? 18 + p.mainVis * 18 : 14;
         p.gridEnd = gridEnd;
         int mainH = gridEnd + 14 + 54 + 4 + 18 + 7;
+        int mainW = mainW(p.focus, tabRows);
         int lw = width(p.left);
         int rw = width(p.right);
-        int total = MAIN_W + (lw > 0 ? lw + GAP : 0) + (rw > 0 ? rw + GAP : 0);
+        int total = mainW + (lw > 0 ? lw + GAP : 0) + (rw > 0 ? rw + GAP : 0);
         int x0 = (this.width - total) / 2;
         int mainX = x0 + (lw > 0 ? lw + GAP : 0);
-        int top = tabRows == 0 ? 2 : WindowLayout.TAB_SPACE + (tabRows - 1) * (WindowLayout.TAB_H + 1);
+        int top = tabTop(tabRows);
         int mainY = Math.max(top, (this.height - mainH) / 2);
         if (mainY + mainH > this.height - 2) { // small screen: the window first, tabs may run off the top
             mainY = Math.max(2, this.height - mainH - 2);
         }
-        p.main = new int[] {mainX, mainY, MAIN_W, mainH};
+        p.main = new int[] {mainX, mainY, mainW, mainH};
         int centre = mainY + mainH / 2;
         stack(p, p.left, mainX - GAP, true, centre);
-        stack(p, p.right, mainX + MAIN_W + GAP, false, centre);
+        stack(p, p.right, mainX + mainW + GAP, false, centre);
 
         List<Integer> order = new ArrayList<>(p.tabs);
         int fi = order.indexOf(p.focus);
@@ -247,34 +306,73 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
             imageHeight = maxY - minY;
         }
 
+        int[][] grids = new int[n][];
+        for (int link = 0; link < n; link++) {
+            grids[link] = grid(p, link);
+            if (grids[link] != null) {
+                scroll[link] = Math.max(0, Math.min(scroll[link], grids[link][4] - grids[link][3]));
+            }
+        }
+        int invX = p.main[0] + invOffset(p);
         for (Slot slot : menu.slots) {
-            if (slot instanceof ManagerSlot ms) {
-                int link = ms.link;
-                int count = menu.links.get(link).count;
-                int c = cols(count);
-                int j = ms.getSlotIndex();
-                int[] origin;
-                int ox;
-                int oy = 18;
-                if (link == p.focus) {
-                    origin = p.main;
-                    ox = (MAIN_W - c * 18) / 2 + 1;
-                } else if (p.panels.containsKey(link)) {
-                    origin = p.panels.get(link);
-                    ox = (origin[2] - c * 18) / 2 + 1;
-                } else {
-                    ms.shown = false;
+            if (slot instanceof TerminalSlot ts) {
+                int link = ts.link();
+                int[] gr = link >= 0 && link < n ? grids[link] : null;
+                if (gr == null) {
+                    ts.setShown(false);
                     continue;
                 }
-                ms.shown = true;
-                set(slot, origin[0] + ox + (j % c) * 18, origin[1] + oy + (j / c) * 18);
+                int j = slot.getContainerSlot();
+                int row = j / gr[2] - scroll[link];
+                if (row < 0 || row >= gr[3]) { // scrolled out of view
+                    ts.setShown(false);
+                    continue;
+                }
+                ts.setShown(true);
+                set(slot, gr[0] + (j % gr[2]) * 18, gr[1] + row * 18);
             } else {
                 int i = slot.getContainerSlot(); // 0..8 hotbar, 9..35 main inventory
-                int x = p.main[0] + 8 + (i % 9) * 18;
+                int x = invX + (i % 9) * 18;
                 int y = i < 9 ? p.main[1] + p.gridEnd + 14 + 58 : p.main[1] + p.gridEnd + 14 + (i / 9 - 1) * 18;
                 set(slot, x, y);
             }
         }
+    }
+
+    /** x of your inventory's first slot inside the main window (centred). */
+    private static int invOffset(Plan p) {
+        return (p.main[2] - 162) / 2 + 1;
+    }
+
+    /**
+     * A shown device grid: {x, y, columns, visible rows, total rows} in absolute coordinates (x / y of the first
+     * slot's item area), or null when the device is not shown.
+     */
+    private int[] grid(Plan p, int link) {
+        int[] origin;
+        int vis;
+        if (link == p.focus) {
+            origin = p.main;
+            vis = p.mainVis;
+        } else if (p.panels.containsKey(link)) {
+            origin = p.panels.get(link);
+            vis = dockVis(link);
+        } else {
+            return null;
+        }
+        int count = count(link);
+        int c = cols(count);
+        int total = rows(count);
+        int sb = total > vis ? SCROLLBAR : 0;
+        return new int[] {origin[0] + (origin[2] - c * 18 - sb) / 2 + 1, origin[1] + 18, c, vis, total};
+    }
+
+    /** The scrollbar of a grid that scrolls {x, y, w, h}, or null. */
+    private static int[] scrollbar(int[] gr) {
+        if (gr == null || gr[4] <= gr[3]) {
+            return null;
+        }
+        return new int[] {gr[0] + gr[2] * 18 + 1, gr[1] - 1, 6, gr[3] * 18};
     }
 
     private void set(Slot slot, int absX, int absY) {
@@ -312,18 +410,19 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         // main window
         drawPanel(g, p.main, p.focus >= 0 ? name(p.focus) : Component.literal(menu.ssid), 50); // room for the bind button
         if (p.focus >= 0) {
-            slotFrames(g, p.main, p.focus);
+            slotFrames(g, p, p.main, p.focus, mx, my);
         }
-        g.drawString(font, playerInventoryTitle, p.main[0] + 8, p.main[1] + p.gridEnd + 3, TEXT, false);
+        int invX = p.main[0] + invOffset(p);
+        g.drawString(font, playerInventoryTitle, invX, p.main[1] + p.gridEnd + 3, TEXT, false);
         for (int i = 0; i < 36; i++) {
-            int x = p.main[0] + 8 + (i % 9) * 18;
+            int x = invX + (i % 9) * 18;
             int y = i < 27 ? p.main[1] + p.gridEnd + 14 + (i / 9) * 18 : p.main[1] + p.gridEnd + 14 + 58;
             PanelPainter.drawSlot(g, x, y);
         }
         // docked windows
         for (Map.Entry<Integer, int[]> e : p.panels.entrySet()) {
             drawPanel(g, e.getValue(), name(e.getKey()), 16);
-            slotFrames(g, e.getValue(), e.getKey());
+            slotFrames(g, p, e.getValue(), e.getKey(), mx, my);
         }
         for (WindowLayout.Tab t : p.tabRects) {
             if (t.selected()) {
@@ -345,18 +444,40 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         g.pose().popPose();
     }
 
-    private void slotFrames(GuiGraphics g, int[] origin, int link) {
-        int count = menu.links.get(link).count;
-        int c = cols(count);
-        int ox = (origin[2] - c * 18) / 2 + 1;
+    private void slotFrames(GuiGraphics g, Plan p, int[] origin, int link, int mx, int my) {
+        int count = count(link);
         if (count == 0) {
             g.drawString(font, font.plainSubstrByWidth(
                     Component.translatable("horonet.manager.unavailable").getString(), origin[2] - 16),
                     origin[0] + 8, origin[1] + 22, 0xFF8B3030, false);
             return;
         }
-        for (int j = 0; j < count; j++) {
-            PanelPainter.drawSlot(g, origin[0] + ox + (j % c) * 18, origin[1] + 18 + (j / c) * 18);
+        int[] gr = grid(p, link);
+        if (gr == null) {
+            return;
+        }
+        int c = gr[2];
+        int first = Math.max(0, Math.min(scroll[link], gr[4] - gr[3]));
+        for (int r = 0; r < gr[3]; r++) {
+            for (int col = 0; col < c; col++) {
+                if ((first + r) * c + col >= count) {
+                    break;
+                }
+                PanelPainter.drawSlot(g, gr[0] + col * 18, gr[1] + r * 18);
+            }
+        }
+        int[] sb = scrollbar(gr);
+        if (sb != null) {
+            boolean hot = scrollDrag == link || in(sb, mx, my);
+            g.fill(sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3], 0xFF373737);
+            int max = gr[4] - gr[3];
+            int th = Math.max(8, sb[3] * gr[3] / gr[4]);
+            int ty = sb[1] + (sb[3] - th) * first / max;
+            g.fill(sb[0], ty, sb[0] + sb[2], ty + th, hot ? 0xFFE0E0E0 : 0xFFC6C6C6);
+            g.fill(sb[0], ty, sb[0] + sb[2] - 1, ty + 1, 0xFFFFFFFF);
+            g.fill(sb[0], ty, sb[0] + 1, ty + th - 1, 0xFFFFFFFF);
+            g.fill(sb[0] + 1, ty + th - 1, sb[0] + sb[2], ty + th, 0xFF555555);
+            g.fill(sb[0] + sb[2] - 1, ty + 1, sb[0] + sb[2], ty + th, 0xFF555555);
         }
     }
 
@@ -506,6 +627,14 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
             cancelDrag();
             return true;
         }
+        if (button == 0 && pressLink < 0) {
+            int sbLink = scrollbarAt(mx, my);
+            if (sbLink >= 0) {
+                scrollDrag = sbLink;
+                dragScroll(sbLink, my);
+                return true;
+            }
+        }
         if (button == 0 && in(settingsButton(), mx, my)) {
             click();
             if (minecraft != null && minecraft.gameMode != null) {
@@ -556,6 +685,10 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (scrollDrag >= 0) {
+            dragScroll(scrollDrag, my);
+            return true;
+        }
         if (pressLink < 0) {
             return super.mouseDragged(mx, my, button, dx, dy);
         }
@@ -574,6 +707,10 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
+        if (scrollDrag >= 0) {
+            scrollDrag = -1;
+            return true;
+        }
         if (pressLink < 0) {
             return super.mouseReleased(mx, my, button);
         }
@@ -591,6 +728,66 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         }
         cancelDrag();
         return true;
+    }
+
+    /**
+     * Mouse wheel over a device grid that has more rows than fit scrolls it, one row per notch. Over a slot it
+     * does so only when no mod uses the wheel over slots (Mouse Tweaks moves items, ClientSort sorts); then
+     * scroll over the grid's margins, title bar or scrollbar, or drag the scrollbar.
+     */
+    @Override
+    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (pressLink < 0 && scrollDrag < 0 && sy != 0) {
+            int link = gridAt(mx, my);
+            int[] gr = link >= 0 ? grid(plan, link) : null;
+            if (gr != null && gr[4] > gr[3]) {
+                int[] sb = scrollbar(gr);
+                boolean overSlot = getSlotUnderMouse() != null;
+                if (!overSlot || !WHEEL_MODS || in(sb, mx, my)) {
+                    scroll[link] += sy > 0 ? -1 : 1;
+                    place(plan, true);
+                    return true;
+                }
+            }
+        }
+        return super.mouseScrolled(mx, my, sx, sy);
+    }
+
+    /** The device whose grid area (its window, or the main window above your inventory) is under the mouse. */
+    private int gridAt(double mx, double my) {
+        int[] m = plan.main;
+        if (plan.focus >= 0 && mx >= m[0] && mx < m[0] + m[2] && my >= m[1] && my < m[1] + plan.gridEnd) {
+            return plan.focus;
+        }
+        for (Map.Entry<Integer, int[]> e : plan.panels.entrySet()) {
+            if (in(e.getValue(), mx, my)) {
+                return e.getKey();
+            }
+        }
+        return -1;
+    }
+
+    private int scrollbarAt(double mx, double my) {
+        int link = gridAt(mx, my);
+        if (link < 0) {
+            return -1;
+        }
+        int[] sb = scrollbar(grid(plan, link));
+        return sb != null && mx >= sb[0] - 1 && mx < sb[0] + sb[2] + 1 && my >= sb[1] && my < sb[1] + sb[3]
+                ? link : -1;
+    }
+
+    private void dragScroll(int link, double my) {
+        int[] gr = grid(plan, link);
+        int[] sb = scrollbar(gr);
+        if (sb == null) {
+            return;
+        }
+        int max = gr[4] - gr[3];
+        int th = Math.max(8, sb[3] * gr[3] / gr[4]);
+        double frac = (my - sb[1] - th / 2.0) / Math.max(1, sb[3] - th);
+        scroll[link] = (int) Math.round(Math.max(0, Math.min(1, frac)) * max);
+        place(plan, true);
     }
 
     private void cancelDrag() {

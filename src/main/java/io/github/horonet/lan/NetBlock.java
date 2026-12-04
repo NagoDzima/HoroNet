@@ -58,6 +58,9 @@ public class NetBlock extends Block implements EntityBlock {
         if (!level.isClientSide && placer instanceof Player p && level.getBlockEntity(pos) instanceof RouterBlockEntity r) {
             r.setOwner(p);
             r.scan();
+        } else if (!level.isClientSide && placer instanceof Player p && level.getBlockEntity(pos) instanceof NetNodeBlockEntity n) {
+            n.owner = p.getUUID();
+            n.setChanged();
         }
     }
 
@@ -79,20 +82,10 @@ public class NetBlock extends Block implements EntityBlock {
             }
             return InteractionResult.CONSUME;
         }
-        if (router == null) {
-            sp.displayClientMessage(Component.translatable("horonet.net.no_network"), true);
-            return InteractionResult.CONSUME;
-        }
-        switch (kind) {
-            case ROUTER -> NetActions.openSettings(sp, router);
-            case REPEATER -> sp.displayClientMessage(Component.translatable(
-                    router.repeaters().contains(pos) ? "horonet.net.repeater_on" : "horonet.net.repeater_off",
-                    router.ssid()), true);
-            case DHCP, DNS -> {
-                if (level.getBlockEntity(pos) instanceof NetNodeBlockEntity node) {
-                    NetServices.open(sp, node, router);
-                }
-            }
+        if (kind == NetIndex.Kind.ROUTER) {
+            NetActions.openSettings(sp, (RouterBlockEntity) level.getBlockEntity(pos));
+        } else if (level.getBlockEntity(pos) instanceof NetNodeBlockEntity node) {
+            NetServices.open(sp, node, router); // repeaters open even outside a network (to connect them)
         }
         return InteractionResult.CONSUME;
     }

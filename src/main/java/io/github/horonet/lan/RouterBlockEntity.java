@@ -37,13 +37,14 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.capabilities.Capabilities;
 
 /**
- * The heart of a HoroNet network. It covers a square area around itself (and around every repeater chained to
- * it), finds every block with an item storage inside, and gives them addresses in its subnet:
+ * The heart of a HoroNet network, configured like a router in Cisco Packet Tracer. It covers a square area around
+ * itself (and around every repeater a player connected to it) and finds every storage and terminal inside:
  * <ul>
- *   <li>with a DHCP server in the network, new devices get an address by themselves; without one they stay
- *       unconfigured until you give them a static address;</li>
- *   <li>with a DNS server, devices can have names (shown in the terminal); without one only their address;</li>
- *   <li>only devices with an address take part: terminal windows and ingredient pulling.</li>
+ *   <li>nothing works until its interface has an address (e.g. 192.168.1.1, mask 255.255.255.0);</li>
+ *   <li>a device is configured by hand (static: address, default gateway, DNS) or asks a DHCP server;
+ *       new devices start unconfigured;</li>
+ *   <li>a device is online only with an address in the subnet, the router as its gateway and no conflict;</li>
+ *   <li>names come from a DNS server's records.</li>
  * </ul>
  * Who may use the network is decided here too (owner, a player list, or everyone).
  */
@@ -52,8 +53,16 @@ public class RouterBlockEntity extends BlockEntity {
     public static final class Device {
         public final BlockPos pos;
         public ResourceLocation block;
-        /** Last part of the address (10..254), 0 = no address yet. */
+        /** Last part of the address (1..254), 0 = no address. */
         public int ip;
+        /** IP configuration: DHCP (asks a server) or static; gateway and DNS server (last parts). */
+        public boolean dhcp;
+        public int gateway;
+        public int dns;
+        /** A network terminal (a client, not a storage). */
+        public boolean client;
+        /** Computed by scan: configured correctly, reaches the router, no address conflict. */
+        public boolean online;
         public String host;
         public boolean include = true;
         public boolean terminal = true;
@@ -68,16 +77,18 @@ public class RouterBlockEntity extends BlockEntity {
         }
 
         public boolean usable() {
-            return include && ip > 0;
+            return include && online;
         }
     }
 
-    public static final int FIRST_DEVICE_IP = 10;
+    public static final int FIRST_DEVICE_IP = 1;
     /** Modded storages that crafting may take from (vanilla chests, barrels and shulker boxes always may). */
     public static final TagKey<Block> STORAGE = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath("horonet", "storage"));
 
     private UUID owner;
+    /** Loaded from a pre-0.13 save: the first scan adopts the repeaters it had. */
+    private boolean legacy;
     private String ownerName = "";
     private String ssid = "";
     private boolean open;
@@ -89,14 +100,12 @@ public class RouterBlockEntity extends BlockEntity {
     private final List<BlockPos> repeaters = new ArrayList<>();
     private boolean dhcp;
     private boolean dns;
-    /** The subnet set by the owner ("192.168.1"); empty = the router's own default. */
+    /** The interface: subnet ("192.168.1", empty = not configured) and the router's own last part. */
     private String subnet = "";
-    /** Where the router looks for its servers (last part of the address); 0 = none set. */
-    private int dhcpIp;
-    private int dnsIp;
-    /** The servers found at those addresses in the coverage (computed by scan). */
-    @Nullable private BlockPos dhcpNode;
-    @Nullable private BlockPos dnsNode;
+    private int routerIp;
+    /** Working DHCP / DNS servers in the coverage (computed by scan). */
+    private final List<BlockPos> dhcpServers = new ArrayList<>();
+    private final List<BlockPos> dnsServers = new ArrayList<>();
     /** Changes whenever the set of devices changes: open terminals built from an older set close. */
     private int revision;
     private int tick;
@@ -185,7 +194,7 @@ public class RouterBlockEntity extends BlockEntity {
     }
 
     /** Re-reads the coverage, the services and every device in it. Cheap: only loaded chunks inside the areas. */
-    void scan() {
+    public void scan() {
         if (!(level instanceof ServerLevel sl)) {
             return;
         }
@@ -206,21 +215,14 @@ public class RouterBlockEntity extends BlockEntity {
         while (grew && repeaters.size() < maxRep) {
             grew = false;
             for (BlockPos rp : candidates) {
-                if (!repeaters.contains(rp) && covers(rp) && repeaters.size() < maxRep && claimable(sl, rp)) {
+                if (!repeaters.contains(rp) && covers(rp) && repeaters.size() < maxRep && linkedHere(sl, rp, known)) {
                     repeaters.add(rp.immutable());
                     areas.add(area(rp, Config.SERVER.repeaterRadius.get()));
                     grew = true;
                 }
             }
         }
-        // 2) services
-        // a server only counts when the router is told its address, it really has that address, and it is on
-        dhcpNode = service(sl, NetIndex.Kind.DHCP, dhcpIp);
-        dnsNode = service(sl, NetIndex.Kind.DNS, dnsIp);
-        dhcp = dhcpNode != null;
-        dns = dnsNode != null;
-
-        // 3) devices: every block entity with an item storage in the coverage (loaded chunks only)
+        // 2) devices: every storage and every terminal in the coverage (loaded chunks only)
         int maxDevices = Config.SERVER.maxDevices.get();
         Set<Long> seen = new HashSet<>();
         Set<Long> chunks = new HashSet<>();
@@ -239,17 +241,17 @@ public class RouterBlockEntity extends BlockEntity {
                 continue;
             }
             LevelChunk chunk = sl.getChunk(cx, cz);
-            for (BlockEntity be : chunk.getBlockEntities().values()) {
+            for (BlockEntity be : List.copyOf(chunk.getBlockEntities().values())) {
                 BlockPos p = be.getBlockPos();
-                if (!covers(p) || be instanceof RouterBlockEntity
-                        || be instanceof NetNodeBlockEntity || be instanceof TerminalBlockEntity) {
+                if (!covers(p) || be instanceof RouterBlockEntity || be instanceof NetNodeBlockEntity) {
                     continue;
                 }
+                boolean client = be instanceof TerminalBlockEntity;
                 BlockState bs = be.getBlockState();
                 if (bs.hasProperty(ChestBlock.TYPE) && bs.getValue(ChestBlock.TYPE) == ChestType.LEFT) {
                     continue; // a double chest is one device (its other half already holds all 54 slots)
                 }
-                if (sl.getCapability(Capabilities.ItemHandler.BLOCK, p, null) == null) {
+                if (!client && sl.getCapability(Capabilities.ItemHandler.BLOCK, p, null) == null) {
                     continue;
                 }
                 long key = p.asLong();
@@ -262,67 +264,116 @@ public class RouterBlockEntity extends BlockEntity {
                 if (d == null) {
                     d = new Device(p.immutable(), id);
                     d.host = defaultHost(id);
-                    d.terminal = terminalCount() < Config.SERVER.terminalMaxDevices.get();
+                    d.terminal = !client && terminalCount() < Config.SERVER.terminalMaxDevices.get();
                     d.rank = devices.size();
                     devices.put(key, d);
                     changed = true;
                 } else if (!d.block.equals(id)) {
-                    d.block = id; // replaced by another block: same spot, keeps its address
+                    d.block = id; // replaced by another block: same spot, keeps its settings
                     changed = true;
                 }
-                d.storage = isStorage(be);
+                d.client = client;
+                d.storage = !client && isStorage(be);
             }
         }
         // devices that are gone: only judged where we can see (their chunk is loaded); unloaded ones keep
-        // their address, name and layout
+        // their settings
         changed |= devices.values().removeIf(d -> !seen.contains(d.pos.asLong())
                 && sl.isLoaded(d.pos) && sl.hasChunk(d.pos.getX() >> 4, d.pos.getZ() >> 4));
 
-        // 4) DHCP: addresses for new devices
-        if (dhcp && sl.getBlockEntity(dhcpNode) instanceof NetNodeBlockEntity server) {
-            for (Device d : devices.values()) {
-                if (d.ip == 0 && d.include) {
-                    int ip = freeIp(server.poolStart, server.poolEnd);
-                    if (ip > 0) {
-                        d.ip = ip;
-                        changed = true;
-                    }
-                }
+        // 3) servers: answer when they have an address of their own (no conflict) and the service is on
+        dhcpServers.clear();
+        dnsServers.clear();
+        Map<Integer, Integer> used = addressUse();
+        for (NetNodeBlockEntity n : servers()) {
+            boolean on = configured() && n.enabled && n.ip > 0 && used.getOrDefault(n.ip, 0) == 1;
+            n.online = on;
+            if (on) {
+                (n.kind() == NetIndex.Kind.DHCP ? dhcpServers : dnsServers).add(n.getBlockPos().immutable());
             }
         }
+        dhcp = !dhcpServers.isEmpty();
+        dns = !dnsServers.isEmpty();
+
+        // 4) DHCP clients: a lease from the first working server's pool (and its gateway / DNS); none without one
+        NetNodeBlockEntity server = dhcp && sl.getBlockEntity(dhcpServers.get(0)) instanceof NetNodeBlockEntity n ? n : null;
+        for (Device d : devices.values()) {
+            if (!d.dhcp || !d.include) {
+                continue;
+            }
+            if (server == null || server.poolStart <= 0) {
+                if (d.ip != 0 || d.gateway != 0 || d.dns != 0) {
+                    d.ip = 0;
+                    d.gateway = 0;
+                    d.dns = 0;
+                    changed = true;
+                }
+                continue;
+            }
+            boolean keep = d.ip >= server.poolStart && d.ip <= server.poolEnd() && !ipTaken(d.ip, d);
+            if (!keep) {
+                int ip = freeIp(server.poolStart, server.poolEnd());
+                if (ip != d.ip) {
+                    d.ip = ip;
+                    changed = true;
+                }
+            }
+            if (d.gateway != server.poolGateway || d.dns != server.poolDns) {
+                d.gateway = server.poolGateway;
+                d.dns = server.poolDns;
+                changed = true;
+            }
+        }
+
+        // 5) who is online: address in the subnet, the router as gateway, nobody else with the same address
+        used = addressUse();
+        for (Device d : devices.values()) {
+            boolean on = configured() && d.include && d.ip > 0 && d.gateway == routerIp
+                    && used.getOrDefault(d.ip, 0) == 1;
+            if (on != d.online) {
+                d.online = on;
+                changed = true;
+            }
+        }
+        legacy = false;
         if (changed) {
             revision++;
             setChanged();
         }
     }
 
-    /** A repeater belongs to the first router whose coverage reaches it. */
-    private boolean claimable(ServerLevel sl, BlockPos rp) {
-        for (BlockPos other : NetIndex.get(sl, NetIndex.Kind.ROUTER)) {
-            if (other.equals(worldPosition)) {
-                continue;
-            }
-            if (sl.isLoaded(other) && sl.getBlockEntity(other) instanceof RouterBlockEntity r
-                    && r.repeaters.contains(rp)) {
-                return false;
-            }
+    /** A repeater joins only the router a player connected it to (an unloaded one we had stays). */
+    private boolean linkedHere(ServerLevel sl, BlockPos rp, List<BlockPos> known) {
+        if (!sl.isLoaded(rp)) {
+            return known.contains(rp);
         }
-        return true;
+        if (!(sl.getBlockEntity(rp) instanceof NetNodeBlockEntity n)) {
+            return false;
+        }
+        if (legacy && n.link == null && known.contains(rp)) {
+            n.link = worldPosition.immutable(); // pre-0.13 world: keep the repeaters it already had
+            n.setChanged();
+        }
+        return worldPosition.equals(n.link);
     }
 
-    /** The server of this kind in the coverage that has the given address (and, for DHCP, is switched on). */
-    @Nullable
-    private BlockPos service(ServerLevel sl, NetIndex.Kind kind, int ip) {
-        if (ip <= 0) {
-            return null;
+    /** How many things use each address: the router, servers and devices. */
+    private Map<Integer, Integer> addressUse() {
+        Map<Integer, Integer> m = new java.util.HashMap<>();
+        if (routerIp > 0) {
+            m.merge(routerIp, 1, Integer::sum);
         }
-        for (BlockPos p : NetIndex.get(sl, kind)) {
-            if (covers(p) && sl.getBlockEntity(p) instanceof NetNodeBlockEntity n && n.ip == ip
-                    && (kind != NetIndex.Kind.DHCP || n.enabled)) {
-                return p.immutable();
+        for (NetNodeBlockEntity n : servers()) {
+            if (n.ip > 0) {
+                m.merge(n.ip, 1, Integer::sum);
             }
         }
-        return null;
+        for (Device d : devices.values()) {
+            if (d.ip > 0 && d.include) {
+                m.merge(d.ip, 1, Integer::sum);
+            }
+        }
+        return m;
     }
 
     /** DHCP / DNS servers standing in the coverage (for address checks and the screens). */
@@ -333,7 +384,8 @@ public class RouterBlockEntity extends BlockEntity {
         }
         for (NetIndex.Kind k : new NetIndex.Kind[] {NetIndex.Kind.DHCP, NetIndex.Kind.DNS}) {
             for (BlockPos p : NetIndex.get(sl, k)) {
-                if (covers(p) && sl.getBlockEntity(p) instanceof NetNodeBlockEntity n) {
+                if (covers(p) && sl.getBlockEntity(p) instanceof NetNodeBlockEntity n
+                        && (n.owner == null || n.owner.equals(owner))) {
                     out.add(n);
                 }
             }
@@ -341,13 +393,13 @@ public class RouterBlockEntity extends BlockEntity {
         return out;
     }
 
-    /** Is this address taken by the router (.1), a server or a device (other than {@code except})? */
+    /** Is this address taken by the router, a server or a device (other than {@code except})? */
     public boolean ipTaken(int ip, @Nullable Object except) {
-        if (ip == 1) {
+        if (ip > 0 && ip == routerIp) {
             return true;
         }
         for (Device d : devices.values()) {
-            if (d != except && d.ip == ip) {
+            if (d != except && d.ip == ip && d.include) {
                 return true;
             }
         }
@@ -402,7 +454,7 @@ public class RouterBlockEntity extends BlockEntity {
 
     /** The first free address of the DHCP pool. */
     private int freeIp(int from, int to) {
-        for (int ip = Math.max(2, from); ip <= Math.min(254, to); ip++) {
+        for (int ip = Math.max(1, from); ip <= Math.min(254, to); ip++) {
             if (!ipTaken(ip, null)) {
                 return ip;
             }
@@ -412,17 +464,22 @@ public class RouterBlockEntity extends BlockEntity {
 
     // ------------------------------------------------------------------ addresses
 
-    /** The first three parts of the subnet (10.a.b), stable for this router's position. */
+    /** The subnet ("192.168.1"), or "" while the interface is not configured. */
     public String subnet() {
-        if (!subnet.isEmpty()) {
-            return subnet;
-        }
-        int h = worldPosition.hashCode();
-        return "10." + (Math.floorMod(h >> 8, 250) + 1) + "." + (Math.floorMod(h, 250) + 1);
+        return subnet;
+    }
+
+    public int routerIp() {
+        return routerIp;
+    }
+
+    /** Does the router's interface have an address? Nothing in the network works before that. */
+    public boolean configured() {
+        return !subnet.isEmpty() && routerIp > 0;
     }
 
     public String address(int last) {
-        return last <= 0 ? "-" : subnet() + "." + last;
+        return last <= 0 || subnet.isEmpty() ? "-" : subnet + "." + last;
     }
 
     // ------------------------------------------------------------------ access
@@ -493,18 +550,36 @@ public class RouterBlockEntity extends BlockEntity {
         return out;
     }
 
-    /** The name shown for a device: its DNS name when there is a DNS server, otherwise its address. */
+    /** The name shown for a device: its record in a working DNS server, otherwise its address. */
     public String label(Device d) {
-        String name = dnsName(d.ip);
+        return label(d, null);
+    }
+
+    /** Same, as seen by a client (a terminal) that asks its own DNS server. */
+    public String label(Device d, @Nullable Device viewer) {
+        String name = viewer != null ? resolve(viewer.dns, d.ip) : dnsName(d.ip);
         return name != null ? name : address(d.ip);
     }
 
-    /** The DNS name of an address, when the network has a working DNS server with a record for it. */
+    /** The DNS name of an address in any working DNS server of the network (for the router's own lists). */
     @Nullable
     public String dnsName(int ip) {
-        if (dns && ip > 0 && level != null && dnsNode != null
-                && level.getBlockEntity(dnsNode) instanceof NetNodeBlockEntity n) {
-            return n.records.get(ip);
+        for (BlockPos p : dnsServers) {
+            if (ip > 0 && level != null && level.getBlockEntity(p) instanceof NetNodeBlockEntity n && n.records.get(ip) != null) {
+                return n.records.get(ip);
+            }
+        }
+        return null;
+    }
+
+    /** Asks the DNS server at {@code server} (last part) for the name of {@code ip}. */
+    @Nullable
+    private String resolve(int server, int ip) {
+        for (BlockPos p : dnsServers) {
+            if (server > 0 && ip > 0 && level != null && level.getBlockEntity(p) instanceof NetNodeBlockEntity n
+                    && n.ip == server) {
+                return n.records.get(ip);
+            }
         }
         return null;
     }
@@ -514,46 +589,36 @@ public class RouterBlockEntity extends BlockEntity {
         return d.host;
     }
 
-    public int dhcpIp() {
-        return dhcpIp;
+    public int dhcpServerCount() {
+        return dhcpServers.size();
     }
 
-    public int dnsIp() {
-        return dnsIp;
+    public int dnsServerCount() {
+        return dnsServers.size();
     }
 
-    /** 0 = no address set, 1 = no (working) server at that address, 2 = working. */
-    public int dhcpState() {
-        return dhcpIp <= 0 ? 0 : dhcp ? 2 : 1;
+    /** The terminal at this position, if it is a working client of this network. */
+    @Nullable
+    public Device onlineClient(BlockPos pos) {
+        Device d = devices.get(pos.asLong());
+        return d != null && d.client && d.usable() ? d : null;
     }
 
-    public int dnsState() {
-        return dnsIp <= 0 ? 0 : dns ? 2 : 1;
-    }
-
-    /** Sets the subnet ("192.168.1"); false if it is not three numbers 0-255. */
-    boolean setSubnet(String s) {
-        if (!s.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) {
+    /** Sets the interface address ("192.168.1.1"); false if it is not a usable host address. */
+    boolean setInterface(String full) {
+        int[] a = io.github.horonet.network.Ip.parse(full);
+        if (a == null || a[3] < 1 || a[3] > 254 || a[0] == 0 || a[0] == 127 || a[0] >= 224) {
             return false;
         }
-        for (String part : s.split("\\.")) {
-            if (Integer.parseInt(part) > 255) {
-                return false;
-            }
+        String sub = io.github.horonet.network.Ip.subnetOf(a);
+        if (sub.equals(subnet) && a[3] != routerIp && ipTaken(a[3], this)) {
+            return false;
         }
-        subnet = s;
+        subnet = sub;
+        routerIp = a[3];
+        revision++;
         setChanged();
         return true;
-    }
-
-    void setDhcpIp(int ip) {
-        dhcpIp = ip >= 2 && ip <= 254 ? ip : 0;
-        setChanged();
-    }
-
-    void setDnsIp(int ip) {
-        dnsIp = ip >= 2 && ip <= 254 ? ip : 0;
-        setChanged();
     }
 
     // ------------------------------------------------------------------ edits (validated by NetActions)
@@ -568,20 +633,35 @@ public class RouterBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    boolean setIp(Device d, int ip) {
-        if (ip != 0 && (ip < FIRST_DEVICE_IP || ip > 254)) {
-            return false;
+    /** IP configuration of a device: DHCP, or static (address, gateway, DNS; last parts, 0 = empty). */
+    boolean setConfig(Device d, boolean dhcpMode, int ip, int gateway, int dnsServer) {
+        if (dhcpMode) {
+            if (!d.dhcp) {
+                d.dhcp = true;
+                d.ip = 0;
+            }
+        } else {
+            if (ip != 0 && ip != d.ip && ipTaken(ip, d)) {
+                return false; // already used by the router, a server or another device
+            }
+            d.dhcp = false;
+            d.ip = ip;
+            d.gateway = gateway;
+            d.dns = dnsServer;
         }
-        if (d.ip == ip) {
-            return true;
-        }
-        if (ip != 0 && ipTaken(ip, d)) {
-            return false; // already taken (router .1, a server or another device)
-        }
-        d.ip = ip;
         revision++;
         setChanged();
         return true;
+    }
+
+    /** Every device without an address switches to DHCP. */
+    void allToDhcp() {
+        for (Device d : devices.values()) {
+            if (!d.dhcp && d.ip == 0) {
+                d.dhcp = true;
+            }
+        }
+        setChanged();
     }
 
     void setHost(Device d, String host) {
@@ -589,10 +669,14 @@ public class RouterBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    void toggleInclude(Device d) {
+    boolean toggleInclude(Device d) {
+        if (!d.include && !d.dhcp && d.ip > 0 && ipTaken(d.ip, d)) {
+            return false; // its static address is used by something else now
+        }
         d.include = !d.include;
         revision++;
         setChanged();
+        return true;
     }
 
     void toggleTerminal(Device d) {
@@ -649,6 +733,9 @@ public class RouterBlockEntity extends BlockEntity {
             t.putLong("pos", d.pos.asLong());
             t.putString("block", d.block.toString());
             t.putInt("ip", d.ip);
+            t.putBoolean("dhcp", d.dhcp);
+            t.putInt("gateway", d.gateway);
+            t.putInt("dns", d.dns);
             t.putString("host", d.host);
             t.putBoolean("include", d.include);
             t.putBoolean("terminal", d.terminal);
@@ -663,8 +750,7 @@ public class RouterBlockEntity extends BlockEntity {
         }
         tag.putLongArray("repeaters", reps);
         tag.putString("subnet", subnet);
-        tag.putInt("dhcpIp", dhcpIp);
-        tag.putInt("dnsIp", dnsIp);
+        tag.putInt("routerIp", routerIp);
     }
 
     @Override
@@ -690,7 +776,11 @@ public class RouterBlockEntity extends BlockEntity {
             ResourceLocation id = ResourceLocation.tryParse(t.getString("block"));
             Device d = new Device(p, id != null ? id : ResourceLocation.withDefaultNamespace("chest"));
             int ip = t.getInt("ip");
-            d.ip = ip >= FIRST_DEVICE_IP && ip <= 254 ? ip : 0;
+            d.ip = ip >= 1 && ip <= 254 ? ip : 0;
+            boolean old = !tag.contains("routerIp"); // before 0.13 addresses were handed out automatically
+            d.dhcp = old || t.getBoolean("dhcp");
+            d.gateway = NetNodeBlockEntity.octet(t.getInt("gateway"));
+            d.dns = NetNodeBlockEntity.octet(t.getInt("dns"));
             for (Device o : devices.values()) {
                 if (d.ip != 0 && o.ip == d.ip) {
                     d.ip = 0; // duplicate address: DHCP (or the player) gives a new one
@@ -708,10 +798,8 @@ public class RouterBlockEntity extends BlockEntity {
         if (!subnet.isEmpty() && !subnet.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) {
             subnet = "";
         }
-        int di = tag.getInt("dhcpIp");
-        dhcpIp = di >= 2 && di <= 254 ? di : 0;
-        int ni = tag.getInt("dnsIp");
-        dnsIp = ni >= 2 && ni <= 254 ? ni : 0;
+        legacy = !tag.contains("routerIp");
+        routerIp = tag.contains("routerIp") ? NetNodeBlockEntity.octet(tag.getInt("routerIp")) : subnet.isEmpty() ? 0 : 1;
         repeaters.clear();
         for (long r : tag.getLongArray("repeaters")) {
             if (repeaters.size() < 64) {
