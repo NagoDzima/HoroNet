@@ -82,27 +82,41 @@ public class ManualScreen extends Screen {
         this.startChapter = chapter;
         this.parent = parent;
         chapters.add(new Chapter("first", new ItemStack(HoroRegistry.ROUTER.get()), 0xFF3F8F5A,
-                new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "cov", "p2"}));
+                new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "p2"}));
+        chapters.add(new Chapter("cables", new ItemStack(HoroRegistry.CABLE.get()), 0xFF707070,
+                new String[] {"p1", "p2", "p3", "p4", "recipe:cable"}));
+        chapters.add(new Chapter("switch", new ItemStack(HoroRegistry.SWITCH.get()), 0xFF2A8A8A,
+                new String[] {"p1", "p2", "p3", "p4", "recipe:switch"}));
         chapters.add(new Chapter("router", new ItemStack(HoroRegistry.ROUTER.get()), GOLD,
-                new String[] {"p1", "cov", "p2", "p3", "recipe:router"}));
-        chapters.add(new Chapter("addresses", new ItemStack(HoroRegistry.DHCP_SERVER.get()), 0xFF2E7D32,
-                new String[] {"p1", "p2", "p3", "recipe:dhcp_server"}));
-        chapters.add(new Chapter("names", new ItemStack(HoroRegistry.DNS_SERVER.get()), 0xFF3F6FB5,
-                new String[] {"p1", "p2", "recipe:dns_server"}));
-        chapters.add(new Chapter("repeater", new ItemStack(HoroRegistry.REPEATER.get()), 0xFF8A5BB5,
-                new String[] {"p1", "cov2", "p2", "recipe:repeater"}));
-        chapters.add(new Chapter("terminal", new ItemStack(HoroRegistry.TERMINAL.get()), 0xFF6B4A2B,
-                new String[] {"p1", "p2", "p3", "recipe:terminal"}));
-        chapters.add(new Chapter("access", new ItemStack(Items.IRON_DOOR), 0xFF8B3030, new String[] {"p1", "p2"}));
-        chapters.add(new Chapter("crafting", new ItemStack(Items.CRAFTING_TABLE), 0xFFB06A2A,
-                new String[] {"p1", "p2", "p3"}));
-        chapters.add(new Chapter("overview", new ItemStack(Items.SPYGLASS), 0xFF2A8A8A,
-                new String[] {"p1", "legend", "p2"}));
+                new String[] {"p1", "p2", "s1", "s2", "s3", "p3", "p4", "recipe:router"}));
+        chapters.add(new Chapter("wifi", new ItemStack(HoroRegistry.ACCESS_POINT.get()), 0xFF8A5BB5,
+                new String[] {"p1", "p2", "p3", "p4", "recipe:access_point", "recipe:repeater", "recipe:tablet"}));
+        chapters.add(new Chapter("addresses", new ItemStack(Items.NAME_TAG), 0xFF2E7D32,
+                new String[] {"p1", "p2", "p3", "p4"}));
+        chapters.add(new Chapter("dhcp", new ItemStack(HoroRegistry.DHCP_SERVER.get()), 0xFF3F8F3F,
+                new String[] {"p1", "s1", "s2", "s3", "p2", "p3", "recipe:dhcp_server"}));
+        chapters.add(new Chapter("dns", new ItemStack(HoroRegistry.DNS_SERVER.get()), 0xFF3F6FB5,
+                new String[] {"p1", "p2", "p3", "recipe:dns_server"}));
+        chapters.add(new Chapter("acl", new ItemStack(Items.IRON_DOOR), 0xFF8B3030,
+                new String[] {"p1", "p2", "p3", "p4"}));
+        chapters.add(new Chapter("pc", new ItemStack(HoroRegistry.PC.get()), 0xFF5A5A8A,
+                new String[] {"p1", "p2", "p3", "p4", "p5", "recipe:pc"}));
+        chapters.add(new Chapter("storage", new ItemStack(HoroRegistry.STORAGE_INTERFACE.get()), 0xFF6B4A2B,
+                new String[] {"p1", "p2", "p3", "p4", "recipe:storage_interface", "recipe:terminal"}));
+        chapters.add(new Chapter("sensors", new ItemStack(HoroRegistry.MOTION_SENSOR.get()), 0xFFB06A2A,
+                new String[] {"p1", "p2", "p3", "p4", "p5", "recipe:motion_sensor"}));
+        chapters.add(new Chapter("scenarios", new ItemStack(HoroRegistry.SCENARIO.get()), 0xFFB07000,
+                new String[] {"p1", "p2", "p3", "p4", "recipe:relay", "recipe:activator", "recipe:scenario_controller"}));
+        chapters.add(new Chapter("troubleshooting", new ItemStack(Items.SPYGLASS), 0xFF2A6A8A,
+                new String[] {"p1", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8"}));
         chapters.add(new Chapter("windows", new ItemStack(Items.CHEST), 0xFF5A5A8A, new String[] {"p1", "p2"}));
         chapters.add(new Chapter("faq", new ItemStack(Items.BOOK), 0xFF707070,
-                new String[] {"q1", "q2", "q3", "q4", "q5"}));
-        chapters.add(chapters.size() - 1, new Chapter("scenarios", new ItemStack(HoroRegistry.SCENARIO.get()), 0xFFB07000,
-                new String[] {"p1", "p2", "p3", "p4", "recipe:scenario_controller"}));
+                new String[] {"q1", "q2", "q3", "q4", "q5", "q6"}));
+    }
+
+    /** Height of one contents row: 15 px, tighter when there are many chapters. */
+    private int contentsRow() {
+        return Math.max(10, Math.min(15, 160 / Math.max(1, chapters.size())));
     }
 
     // ------------------------------------------------------------------ layout
@@ -497,21 +511,24 @@ public class ManualScreen extends Screen {
         g.drawString(font, Component.translatable("horonet.manual.contents").copy().withStyle(s -> s.withBold(true)),
                 x, top + CONTENT_TOP, INK, false);
         g.fill(x, top + CONTENT_TOP + 11, x + textWidth(), top + CONTENT_TOP + 12, 0x903B2A1A);
+        int row = contentsRow();
+        float iconScale = (row - 1) / 16f;
+        int textY = (row - 8) / 2;
         for (int i = 0; i < chapters.size(); i++) {
             Chapter c = chapters.get(i);
-            int y = top + CONTENT_TOP + 16 + i * 15;
-            boolean hover = mx >= x - 2 && mx < x + textWidth() && my >= y - 1 && my < y + 14;
+            int y = top + CONTENT_TOP + 16 + i * row;
+            boolean hover = mx >= x - 2 && mx < x + textWidth() && my >= y - 1 && my < y + row - 1;
             if (hover) {
-                g.fill(x - 2, y - 1, x + textWidth(), y + 14, (c.color & 0x00FFFFFF) | 0x30000000);
+                g.fill(x - 2, y - 1, x + textWidth(), y + row - 1, (c.color & 0x00FFFFFF) | 0x30000000);
             }
             g.pose().pushPose();
             g.pose().translate(x + (hover ? 2 : 0), y - 1, 0);
-            g.pose().scale(0.8f, 0.8f, 1f);
+            g.pose().scale(iconScale, iconScale, 1f);
             g.renderItem(c.icon, 0, 0);
             g.pose().popPose();
-            g.drawString(font, c.title(), x + 18 + (hover ? 2 : 0), y + 3, hover ? c.color : INK, false);
+            g.drawString(font, c.title(), x + row + 3 + (hover ? 2 : 0), y + textY, hover ? c.color : INK, false);
             String p = String.valueOf(chapterPage.get(i) + 1);
-            g.drawString(font, p, x + textWidth() - font.width(p), y + 3, SOFT_INK, false);
+            g.drawString(font, p, x + textWidth() - font.width(p), y + textY, SOFT_INK, false);
         }
     }
 
@@ -619,9 +636,10 @@ public class ManualScreen extends Screen {
             }
             if (spread == 0) {
                 int x = left + BW / 2 + 6;
+                int row = contentsRow();
                 for (int i = 0; i < chapters.size(); i++) {
-                    int y = top + CONTENT_TOP + 16 + i * 15;
-                    if (mx >= x - 2 && mx < x + textWidth() && my >= y - 1 && my < y + 14) {
+                    int y = top + CONTENT_TOP + 16 + i * row;
+                    if (mx >= x - 2 && mx < x + textWidth() && my >= y - 1 && my < y + row - 1) {
                         turn(chapterPage.get(i) / 2);
                         return true;
                     }

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "horonet:block/sensor_top",
+    "bottom": "horonet:block/sensor_top",
+    "side": "horonet:block/motion_sensor_side"
+  }
+}

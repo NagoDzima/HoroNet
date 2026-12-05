@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "horonet:block/motion_sensor"
+    }
+  }
+}

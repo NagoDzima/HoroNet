@@ -1,11 +1,26 @@
 {
   "replace": false,
   "values": [
-    "horonet:terminal",
     "horonet:router",
     "horonet:repeater",
     "horonet:dhcp_server",
     "horonet:dns_server",
-    "horonet:scenario_controller"
+    "horonet:terminal",
+    "horonet:scenario_controller",
+    "horonet:switch",
+    "horonet:access_point",
+    "horonet:pc",
+    "horonet:relay",
+    "horonet:smoke_sensor",
+    "horonet:sound_sensor",
+    "horonet:motion_sensor",
+    "horonet:rain_sensor",
+    "horonet:light_sensor",
+    "horonet:water_sensor",
+    "horonet:temperature_sensor",
+    "horonet:player_sensor",
+    "horonet:redstone_sensor",
+    "horonet:storage_interface",
+    "horonet:activator"
   ]
 }

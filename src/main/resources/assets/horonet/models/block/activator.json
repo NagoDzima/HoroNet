@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "horonet:block/activator_side",
+    "north": "horonet:block/activator_front",
+    "south": "horonet:block/activator_back",
+    "east": "horonet:block/activator_side",
+    "west": "horonet:block/activator_side",
+    "up": "horonet:block/activator_side",
+    "down": "horonet:block/activator_side"
+  }
+}

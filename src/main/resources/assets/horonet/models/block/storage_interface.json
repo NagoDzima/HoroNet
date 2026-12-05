@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "horonet:block/storage_interface_side",
+    "north": "horonet:block/storage_interface_front",
+    "south": "horonet:block/storage_interface_back",
+    "east": "horonet:block/storage_interface_side",
+    "west": "horonet:block/storage_interface_side",
+    "up": "horonet:block/storage_interface_side",
+    "down": "horonet:block/storage_interface_side"
+  }
+}

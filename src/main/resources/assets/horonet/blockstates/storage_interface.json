@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "horonet:block/storage_interface"
+    },
+    "facing=east": {
+      "model": "horonet:block/storage_interface",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/storage_interface",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/storage_interface",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "horonet:block/storage_interface",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "horonet:block/storage_interface",
+      "x": 90
+    }
+  }
+}

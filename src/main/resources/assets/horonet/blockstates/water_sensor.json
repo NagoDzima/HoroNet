@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "horonet:block/water_sensor"
+    }
+  }
+}

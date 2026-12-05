@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "horonet:block/activator"
+    },
+    "facing=east": {
+      "model": "horonet:block/activator",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/activator",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/activator",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "horonet:block/activator",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "horonet:block/activator",
+      "x": 90
+    }
+  }
+}

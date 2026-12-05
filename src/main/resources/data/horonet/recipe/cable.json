@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KKK",
+    "CCC",
+    "KKK"
+  ],
+  "key": {
+    "K": [
+      {
+        "item": "minecraft:string"
+      },
+      {
+        "item": "minecraft:dried_kelp"
+      }
+    ],
+    "C": {
+      "item": "minecraft:copper_ingot"
+    }
+  },
+  "result": {
+    "count": 6,
+    "id": "horonet:cable"
+  }
+}
