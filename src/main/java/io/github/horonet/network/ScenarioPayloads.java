@@ -15,16 +15,20 @@ public final class ScenarioPayloads {
 
     private ScenarioPayloads() {}
 
-    /** Server -> player: the controller's scenarios and its network. */
-    public record Sync(BlockPos pos, boolean owner, String ssid, String subnet, boolean inNetwork, int power,
-                       List<ScenarioData> scenarios) implements CustomPacketPayload {
+    /**
+     * Server -> player: the controller's rules and state. owner = may edit; name = hostname; address = its IP
+     * ("" when it has none); online = link + usable address; service = rules switched on ("service scenario").
+     */
+    public record Sync(BlockPos pos, boolean owner, String name, String address, boolean online, boolean service,
+                       int power, List<ScenarioData> scenarios) implements CustomPacketPayload {
         public static final Type<Sync> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HoroNet.MODID, "scenario_sync"));
         public static final StreamCodec<FriendlyByteBuf, Sync> STREAM_CODEC = StreamCodec.of((buf, p) -> {
             buf.writeBlockPos(p.pos);
             buf.writeBoolean(p.owner);
-            buf.writeUtf(p.ssid, 32);
-            buf.writeUtf(p.subnet, 16);
-            buf.writeBoolean(p.inNetwork);
+            buf.writeUtf(p.name, 32);
+            buf.writeUtf(p.address, 24);
+            buf.writeBoolean(p.online);
+            buf.writeBoolean(p.service);
             buf.writeVarInt(p.power);
             buf.writeVarInt(Math.min(MAX, p.scenarios.size()));
             for (int i = 0; i < Math.min(MAX, p.scenarios.size()); i++) {
@@ -33,19 +37,20 @@ public final class ScenarioPayloads {
         }, buf -> {
             BlockPos pos = buf.readBlockPos();
             boolean owner = buf.readBoolean();
-            String ssid = buf.readUtf(32);
-            String subnet = buf.readUtf(16);
-            boolean in = buf.readBoolean();
+            String name = buf.readUtf(32);
+            String address = buf.readUtf(24);
+            boolean online = buf.readBoolean();
+            boolean service = buf.readBoolean();
             int power = buf.readVarInt();
             int n = buf.readVarInt();
-            if (n > MAX) {
+            if (n < 0 || n > MAX) {
                 throw new io.netty.handler.codec.DecoderException("too many scenarios");
             }
             List<ScenarioData> list = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 list.add(ScenarioData.read(buf));
             }
-            return new Sync(pos, owner, ssid, subnet, in, power, list);
+            return new Sync(pos, owner, name, address, online, service, power, list);
         });
 
         @Override
@@ -54,7 +59,11 @@ public final class ScenarioPayloads {
         }
     }
 
-    /** Client -> server: an edit. op: 0 save (index, data), 1 add, 2 delete, 3 / 4 item from hand (trigger / action), 5 run now. */
+    /**
+     * Client -> server: an edit. op: 0 save (index, data), 1 add, 2 delete, 3 / 4 item from hand (trigger / action),
+     * 5 save + run now, 6 refresh (only a fresh Sync), 7 open the controller's network settings, 8 switch all rules
+     * on / off (the "scenario" service).
+     */
     public record Edit(BlockPos pos, int op, int index, ScenarioData data) implements CustomPacketPayload {
         public static final int SAVE = 0;
         public static final int ADD = 1;
@@ -62,6 +71,9 @@ public final class ScenarioPayloads {
         public static final int HAND_TRIGGER = 3;
         public static final int HAND_ACTION = 4;
         public static final int RUN = 5;
+        public static final int REFRESH = 6;
+        public static final int SETTINGS = 7;
+        public static final int SERVICE = 8;
         public static final Type<Edit> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HoroNet.MODID, "scenario_edit"));
         public static final StreamCodec<FriendlyByteBuf, Edit> STREAM_CODEC = StreamCodec.of((buf, p) -> {
             buf.writeBlockPos(p.pos);

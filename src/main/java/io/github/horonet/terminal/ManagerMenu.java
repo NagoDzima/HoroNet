@@ -2,14 +2,9 @@ package io.github.horonet.terminal;
 
 import io.github.horonet.Config;
 import io.github.horonet.net.DeviceUi;
-import io.github.horonet.net.Kind;
-import io.github.horonet.net.NetHost;
-import io.github.horonet.net.Proto;
 import io.github.horonet.net.device.StorageInterfaceBlockEntity;
 import io.github.horonet.net.engine.HostStatus;
 import io.github.horonet.net.engine.NetEngine;
-import io.github.horonet.net.engine.Resolution;
-import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.ArrayList;
 import java.util.List;
@@ -105,9 +100,12 @@ public class ManagerMenu extends AbstractContainerMenu {
         if (!st.usable()) {
             player.displayClientMessage(Component.translatable("horonet.terminal.offline",
                     Component.translatable(st.reason().isEmpty() ? "horonet.net.unreachable.no_ip" : st.reason())), true);
+            if (tbe.owner() == null || tbe.canConfigure(player)) {
+                DeviceUi.open(player, tbe); // an offline terminal opens its network settings instead
+            }
             return;
         }
-        List<StorageInterfaceBlockEntity> storages = storages(engine, tbe);
+        List<TerminalBlockEntity.Storage> storages = tbe.storages();
         if (storages.isEmpty()) {
             player.displayClientMessage(Component.translatable("horonet.terminal.no_storage"), true);
         }
@@ -120,49 +118,25 @@ public class ManagerMenu extends AbstractContainerMenu {
                 buf -> write(buf, terminal, revision, title, infos));
     }
 
-    /** Local storage interfaces (same broadcast domain) plus the mapped ones, all reachable with STORAGE. */
-    private static List<StorageInterfaceBlockEntity> storages(NetEngine engine, TerminalBlockEntity tbe) {
-        int max = Config.SERVER.terminalMaxDevices.get();
-        List<StorageInterfaceBlockEntity> out = new ArrayList<>();
-        for (NetHost h : engine.discover(tbe, Proto.STORAGE, Set.of(Kind.STORAGE_INTERFACE))) {
-            if (out.size() < max && h.device() instanceof StorageInterfaceBlockEntity si && !out.contains(si)) {
-                out.add(si);
-            }
-        }
-        if (tbe.terminal != null) {
-            for (String target : List.copyOf(tbe.terminal.mapped)) {
-                if (out.size() >= max) {
-                    break;
-                }
-                Resolution r = engine.resolve(tbe, target);
-                NetHost h = r.ok() ? engine.findByIp(tbe, r.ip()) : null;
-                if (h != null && h.device() instanceof StorageInterfaceBlockEntity si && !out.contains(si)
-                        && engine.reach(tbe, si, Proto.STORAGE)) {
-                    out.add(si);
-                }
-            }
-        }
-        return out;
-    }
-
     private static List<LinkInfo> describe(ServerLevel level, TerminalBlockEntity tbe,
-                                           List<StorageInterfaceBlockEntity> storages) {
+                                           List<TerminalBlockEntity.Storage> storages) {
         List<LinkInfo> out = new ArrayList<>();
         int start = 0;
-        for (StorageInterfaceBlockEntity si : storages) {
+        for (TerminalBlockEntity.Storage s : storages) {
             if (out.size() >= 64) {
                 break; // the client reads at most 64; never let the two disagree
             }
+            StorageInterfaceBlockEntity si = s.iface();
             BlockPos inv = si.inventoryPos();
-            if (!level.isLoaded(inv)) {
-                continue;
+            if (!level.isLoaded(inv) || containsPos(out, inv)) {
+                continue; // two interfaces on one inventory: show it once (no double slots, no dupes)
             }
             DeviceSlot.Resolved res = DeviceSlot.resolve(level, inv);
             int count = Math.min(MAX_SLOTS_PER_LINK, res != null ? res.container().getContainerSize()
                     : LinkedHandler.slotsOf(level, inv));
             ResourceLocation block = BuiltInRegistries.BLOCK.getKey(level.getBlockState(inv).getBlock());
             int[] place = tbe.layout(inv);
-            String label = si.hostname();
+            String label = s.label();
             LinkInfo info = new LinkInfo(inv, block, label.length() > 32 ? label.substring(0, 32) : label, start, count,
                     res != null || LinkedHandler.modifiable(level, inv), res != null, place[0], place[1]);
             info.resolved = res;
@@ -170,6 +144,15 @@ public class ManagerMenu extends AbstractContainerMenu {
             start += count;
         }
         return out;
+    }
+
+    private static boolean containsPos(List<LinkInfo> list, BlockPos pos) {
+        for (LinkInfo l : list) {
+            if (l.pos.equals(pos)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void write(RegistryFriendlyByteBuf buf, BlockPos terminal, int revision, String ssid,
