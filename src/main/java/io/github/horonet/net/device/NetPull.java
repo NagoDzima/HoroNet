@@ -108,10 +108,68 @@ public final class NetPull {
     /** Tells the player why the network gave nothing (when recipe fill still misses items). */
     public static void explain(ServerPlayer player) {
         String key = why(player);
+        if (key.equals("horonet.pull.why.no_wifi")) {
+            // say what is wrong with the Wi-Fi when the engine knows (no SSID, wrong key, out of range)
+            HostStatus st = NetEngine.of((ServerLevel) player.level()).status(TabletHost.find(player));
+            if (st.reason().startsWith("horonet.wifi.")) {
+                player.displayClientMessage(Component.translatable("horonet.pull.why.wifi_reason",
+                        Component.translatable(st.reason())), true);
+                return;
+            }
+        }
         if (key.isEmpty()) {
-            key = sources(player, new ArrayList<>()).isEmpty() ? "horonet.pull.why.no_storage" : "horonet.pull.why.missing";
+            if (!sources(player, new ArrayList<>()).isEmpty()) {
+                key = "horonet.pull.why.missing";
+            } else {
+                Component reason = nearestFailure(player);
+                if (reason != null) {
+                    player.displayClientMessage(Component.translatable("horonet.pull.why.unreachable", reason), true);
+                    return;
+                }
+                key = "horonet.pull.why.no_storage";
+            }
         }
         player.displayClientMessage(Component.translatable(key), true);
+    }
+
+    /** Why the tablet does not reach the nearest storage interface with an address ("name: reason"), or null. */
+    @javax.annotation.Nullable
+    private static Component nearestFailure(ServerPlayer player) {
+        ServerLevel level = (ServerLevel) player.level();
+        TabletHost tablet = TabletHost.find(player);
+        if (tablet == null) {
+            return null;
+        }
+        NetEngine engine = NetEngine.of(level);
+        StorageInterfaceBlockEntity best = null;
+        int bestIp = 0;
+        double bestDist = Double.MAX_VALUE;
+        for (Map.Entry<BlockPos, Kind> e : DeviceIndex.snapshot(level).entrySet()) {
+            if (e.getValue() != Kind.STORAGE_INTERFACE || !level.isLoaded(e.getKey())
+                    || !(level.getBlockEntity(e.getKey()) instanceof StorageInterfaceBlockEntity si)) {
+                continue;
+            }
+            HostStatus st = engine.status(si);
+            double d = player.distanceToSqr(e.getKey().getCenter());
+            if (st.usable() && st.ip() != 0 && d < bestDist) {
+                best = si;
+                bestIp = st.ip();
+                bestDist = d;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        io.github.horonet.net.engine.TraceResult r = engine.reach(tablet, bestIp, Proto.STORAGE);
+        if (r.ok()) {
+            return null;
+        }
+        Component why = Component.translatable(r.reason().isEmpty()
+                ? io.github.horonet.net.engine.TraceResult.HOST_DOWN : r.reason());
+        if (!r.detail().isEmpty()) {
+            why = Component.empty().append(why).append(" (" + r.detail() + ")");
+        }
+        return Component.literal(best.hostname() + ": ").append(why);
     }
 
     /** How many of this item the player's main inventory can still take. */

@@ -4,12 +4,19 @@ import io.github.horonet.net.DirectionalDeviceBlock;
 import io.github.horonet.net.NetDeviceBlockEntity;
 import io.github.horonet.net.Proto;
 import io.github.horonet.terminal.HoroRegistry;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -70,6 +77,57 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
         return any ? 1 + (int) (sum / h.getSlots() * 14) : 0;
     }
 
+    /** How many of this item the inventory holds (null = all items); -1 when there is no inventory. */
+    public long count(@Nullable Item item) {
+        IItemHandler h = inventory();
+        if (h == null) {
+            return -1;
+        }
+        long n = 0;
+        for (int i = 0; i < h.getSlots(); i++) {
+            ItemStack s = h.getStackInSlot(i);
+            if (!s.isEmpty() && (item == null || s.is(item))) {
+                n += s.getCount();
+            }
+        }
+        return n;
+    }
+
+    /** Item counts by id, most first, at most max entries (telemetry / "show storage"). */
+    public List<Map.Entry<ResourceLocation, Long>> counts(int max) {
+        Map<ResourceLocation, Long> m = new HashMap<>();
+        IItemHandler h = inventory();
+        if (h != null) {
+            for (int i = 0; i < h.getSlots(); i++) {
+                ItemStack s = h.getStackInSlot(i);
+                if (!s.isEmpty()) {
+                    m.merge(BuiltInRegistries.ITEM.getKey(s.getItem()), (long) s.getCount(), Long::sum);
+                }
+            }
+        }
+        List<Map.Entry<ResourceLocation, Long>> list = new ArrayList<>(m.entrySet());
+        list.sort(Map.Entry.<ResourceLocation, Long>comparingByValue().reversed());
+        return list.size() > max ? new ArrayList<>(list.subList(0, max)) : list;
+    }
+
+    /** Lines for "show storage" (English, CLI). */
+    public List<String> showLines() {
+        List<String> out = new ArrayList<>();
+        IItemHandler h = inventory();
+        String block = level == null || !level.isLoaded(inventoryPos()) ? "(not loaded)"
+                : BuiltInRegistries.BLOCK.getKey(level.getBlockState(inventoryPos()).getBlock()).toString();
+        out.add("Facing " + facing().getName() + ": " + block);
+        if (h == null) {
+            out.add("No inventory in front - nothing is shared");
+            return out;
+        }
+        out.add("Slots " + h.getSlots() + ", items " + count(null) + ", fill " + comparator() + "/15");
+        for (Map.Entry<ResourceLocation, Long> e : counts(10)) {
+            out.add(String.format("  %6d  %s", e.getValue(), e.getKey()));
+        }
+        return out;
+    }
+
     @Override
     protected void writeSync(CompoundTag tag, ServerPlayer viewer) {
         CompoundTag s = new CompoundTag();
@@ -79,6 +137,15 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
                 : BuiltInRegistries.BLOCK.getKey(level.getBlockState(inventoryPos()).getBlock()).toString());
         s.putInt("slots", h == null ? 0 : h.getSlots());
         s.putInt("fill", comparator());
+        s.putLong("items", h == null ? 0 : count(null));
+        ListTag top = new ListTag();
+        for (Map.Entry<ResourceLocation, Long> e : counts(8)) {
+            CompoundTag c = new CompoundTag();
+            c.putString("id", e.getKey().toString());
+            c.putLong("n", e.getValue());
+            top.add(c);
+        }
+        s.put("top", top);
         tag.put("storage", s);
     }
 }
