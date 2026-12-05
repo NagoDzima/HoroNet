@@ -1,0 +1,143 @@
+package io.github.horonet.net;
+
+import com.mojang.serialization.MapCodec;
+import io.github.horonet.net.engine.NetEngine;
+import java.util.function.BiFunction;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+
+/**
+ * Generic network device block. Every face is a port (directional subclasses exclude their front). Right-click
+ * opens the device UI ({@link DeviceUi#open}); sneak + right-click with an empty hand shows a short status in the
+ * action bar. Placing / removing marks the level's network engine dirty.
+ */
+public class NetDeviceBlock extends Block implements EntityBlock {
+    private final Kind kind;
+    private final BiFunction<BlockPos, BlockState, ? extends NetDeviceBlockEntity> factory;
+    private final MapCodec<NetDeviceBlock> codec;
+
+    public NetDeviceBlock(Properties properties, Kind kind,
+                          BiFunction<BlockPos, BlockState, ? extends NetDeviceBlockEntity> factory) {
+        super(properties);
+        this.kind = kind;
+        this.factory = factory;
+        this.codec = simpleCodec(p -> new NetDeviceBlock(p, kind, factory));
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    @Override
+    protected MapCodec<? extends Block> codec() {
+        return codec;
+    }
+
+    /** Is this face of the block a network port (a cable may connect here)? */
+    public boolean isPort(BlockState state, Direction face) {
+        return true;
+    }
+
+    @Nullable
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return factory.apply(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide) {
+            return null;
+        }
+        return (l, p, s, be) -> {
+            if (be instanceof NetDeviceBlockEntity d) {
+                d.serverTick();
+            }
+        };
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && placer instanceof Player p && level.getBlockEntity(pos) instanceof NetDeviceBlockEntity be) {
+            be.setOwner(p);
+            be.logEvent("%SYS-5-CONFIG_I: Device placed by " + p.getGameProfile().getName());
+        }
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide) {
+            NetEngine.markDirty(level);
+        }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!level.isClientSide && !state.is(newState.getBlock())) {
+            Access.forget(level, pos);
+            NetEngine.markDirty(level);
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                               BlockHitResult hit) {
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (player instanceof ServerPlayer sp && level.getBlockEntity(pos) instanceof NetDeviceBlockEntity be) {
+            if (sp.isShiftKeyDown()) {
+                DeviceUi.showStatus(sp, be);
+            } else {
+                use(sp, be);
+            }
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    /** Plain right-click (server). Default: open the device UI. */
+    protected void use(ServerPlayer player, NetDeviceBlockEntity be) {
+        DeviceUi.open(player, be);
+    }
+
+    // ------------------------------------------------------------------ redstone
+
+    @Override
+    protected boolean isSignalSource(BlockState state) {
+        return kind.emitsRedstone();
+    }
+
+    @Override
+    protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return kind.emitsRedstone() && level.getBlockEntity(pos) instanceof NetDeviceBlockEntity be ? be.power() : 0;
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return kind.hasComparator();
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof NetDeviceBlockEntity be ? be.comparator() : 0;
+    }
+}

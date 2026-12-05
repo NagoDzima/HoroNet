@@ -1,9 +1,16 @@
 package io.github.horonet.terminal;
 
 import io.github.horonet.Config;
-import io.github.horonet.lan.NetActions;
-import io.github.horonet.lan.NetIndex;
-import io.github.horonet.lan.RouterBlockEntity;
+import io.github.horonet.net.DeviceUi;
+import io.github.horonet.net.Kind;
+import io.github.horonet.net.NetHost;
+import io.github.horonet.net.Proto;
+import io.github.horonet.net.device.StorageInterfaceBlockEntity;
+import io.github.horonet.net.engine.HostStatus;
+import io.github.horonet.net.engine.NetEngine;
+import io.github.horonet.net.engine.Resolution;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -27,8 +34,9 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 /**
- * The Network Terminal's menu: the real slots of the network's devices (those with an address, marked for the
- * terminal), then the player's 36 slots. That is what lets you use several storages at once without switching:
+ * The Network Terminal's menu: the real slots of the inventories behind the storage interfaces the terminal
+ * reaches with STORAGE (auto-discovered in its broadcast domain + mapped by IP / DNS name), then the player's
+ * 36 slots. That is what lets you use several storages at once without switching:
  * vanilla only ever has one menu open, and this is it. Machines show the item slots they expose.
  */
 public class ManagerMenu extends AbstractContainerMenu {
@@ -78,7 +86,7 @@ public class ManagerMenu extends AbstractContainerMenu {
     public final int playerStart;
     public final String ssid;
     private final int revision;
-    @Nullable private final RouterBlockEntity router;
+    @Nullable private final TerminalBlockEntity terminalBe;
     /** Per link: its item handler, or null for a vanilla container (DeviceSlot). */
     private final List<IItemHandler> handlers = new ArrayList<>();
     /** The device shown in the main window (shift-click from your inventory goes there first). */
@@ -86,49 +94,77 @@ public class ManagerMenu extends AbstractContainerMenu {
 
     // ------------------------------------------------------------------ opening
 
-    /** Opens a terminal for a player (server): the devices of the network it stands in. */
+    /** Opens a terminal for a player (server): the storages it reaches over the network. */
     public static void open(ServerPlayer player, BlockPos terminal) {
-        RouterBlockEntity router = NetIndex.covering(player.level(), terminal);
-        if (router == null) {
-            player.displayClientMessage(Component.translatable("horonet.net.no_network"), true);
+        ServerLevel level = (ServerLevel) player.level();
+        if (!level.isLoaded(terminal) || !(level.getBlockEntity(terminal) instanceof TerminalBlockEntity tbe)) {
             return;
         }
-        if (!router.allows(player)) {
-            player.displayClientMessage(Component.translatable("horonet.net.no_access", router.ssid()), true);
+        NetEngine engine = NetEngine.of(level);
+        HostStatus st = engine.status(tbe);
+        if (!st.usable()) {
+            player.displayClientMessage(Component.translatable("horonet.terminal.offline",
+                    Component.translatable(st.reason().isEmpty() ? "horonet.net.unreachable.no_ip" : st.reason())), true);
             return;
         }
-        // the terminal is a client of the network: it needs a working IP configuration of its own
-        RouterBlockEntity.Device self = router.onlineClient(terminal);
-        if (self == null) {
-            router.scan();
-            self = router.onlineClient(terminal);
+        List<StorageInterfaceBlockEntity> storages = storages(engine, tbe);
+        if (storages.isEmpty()) {
+            player.displayClientMessage(Component.translatable("horonet.terminal.no_storage"), true);
         }
-        if (self == null) {
-            player.displayClientMessage(Component.translatable(router.configured()
-                    ? "horonet.net.terminal_offline" : "horonet.net.router_unconfigured"), true);
-            return;
-        }
-        List<LinkInfo> infos = describe((ServerLevel) player.level(), router, self);
-        int revision = router.revision();
-        String ssid = router.ssid();
+        List<LinkInfo> infos = describe(level, tbe, storages);
+        int revision = 0;
+        String title = tbe.hostname();
         player.openMenu(new SimpleMenuProvider(
-                        (id, inv, p) -> new ManagerMenu(id, inv, terminal, router, infos, revision, ssid),
+                        (id, inv, p) -> new ManagerMenu(id, inv, terminal, tbe, infos, revision, title),
                         Component.translatable("block.horonet.terminal")),
-                buf -> write(buf, terminal, revision, ssid, infos));
+                buf -> write(buf, terminal, revision, title, infos));
     }
 
-    private static List<LinkInfo> describe(ServerLevel level, RouterBlockEntity router, RouterBlockEntity.Device self) {
+    /** Local storage interfaces (same broadcast domain) plus the mapped ones, all reachable with STORAGE. */
+    private static List<StorageInterfaceBlockEntity> storages(NetEngine engine, TerminalBlockEntity tbe) {
+        int max = Config.SERVER.terminalMaxDevices.get();
+        List<StorageInterfaceBlockEntity> out = new ArrayList<>();
+        for (NetHost h : engine.discover(tbe, Proto.STORAGE, Set.of(Kind.STORAGE_INTERFACE))) {
+            if (out.size() < max && h.device() instanceof StorageInterfaceBlockEntity si && !out.contains(si)) {
+                out.add(si);
+            }
+        }
+        if (tbe.terminal != null) {
+            for (String target : List.copyOf(tbe.terminal.mapped)) {
+                if (out.size() >= max) {
+                    break;
+                }
+                Resolution r = engine.resolve(tbe, target);
+                NetHost h = r.ok() ? engine.findByIp(tbe, r.ip()) : null;
+                if (h != null && h.device() instanceof StorageInterfaceBlockEntity si && !out.contains(si)
+                        && engine.reach(tbe, si, Proto.STORAGE)) {
+                    out.add(si);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<LinkInfo> describe(ServerLevel level, TerminalBlockEntity tbe,
+                                           List<StorageInterfaceBlockEntity> storages) {
         List<LinkInfo> out = new ArrayList<>();
         int start = 0;
-        for (RouterBlockEntity.Device d : router.terminalDevices()) {
+        for (StorageInterfaceBlockEntity si : storages) {
             if (out.size() >= 64) {
                 break; // the client reads at most 64; never let the two disagree
             }
-            DeviceSlot.Resolved res = DeviceSlot.resolve(level, d.pos);
+            BlockPos inv = si.inventoryPos();
+            if (!level.isLoaded(inv)) {
+                continue;
+            }
+            DeviceSlot.Resolved res = DeviceSlot.resolve(level, inv);
             int count = Math.min(MAX_SLOTS_PER_LINK, res != null ? res.container().getContainerSize()
-                    : LinkedHandler.slotsOf(level, d.pos));
-            LinkInfo info = new LinkInfo(d.pos, d.block, router.label(d, self), start, count,
-                    res != null || LinkedHandler.modifiable(level, d.pos), res != null, d.side, d.rank);
+                    : LinkedHandler.slotsOf(level, inv));
+            ResourceLocation block = BuiltInRegistries.BLOCK.getKey(level.getBlockState(inv).getBlock());
+            int[] place = tbe.layout(inv);
+            String label = si.hostname();
+            LinkInfo info = new LinkInfo(inv, block, label.length() > 32 ? label.substring(0, 32) : label, start, count,
+                    res != null || LinkedHandler.modifiable(level, inv), res != null, place[0], place[1]);
             info.resolved = res;
             out.add(info);
             start += count;
@@ -157,15 +193,15 @@ public class ManagerMenu extends AbstractContainerMenu {
     // ------------------------------------------------------------------ construction
 
     /** Server side: slots backed by the network's devices. */
-    private ManagerMenu(int id, Inventory inv, BlockPos terminal, RouterBlockEntity router, List<LinkInfo> infos,
+    private ManagerMenu(int id, Inventory inv, BlockPos terminal, TerminalBlockEntity tbe, List<LinkInfo> infos,
                         int revision, String ssid) {
         super(HoroRegistry.MANAGER_MENU.get(), id);
         this.managerPos = terminal;
         this.links = infos;
         this.revision = revision;
-        this.router = router;
+        this.terminalBe = tbe;
         this.ssid = ssid;
-        ServerLevel level = (ServerLevel) router.getLevel();
+        ServerLevel level = (ServerLevel) tbe.getLevel();
         for (int li = 0; li < infos.size(); li++) {
             LinkInfo l = infos.get(li);
             if (l.vanilla) {
@@ -205,7 +241,7 @@ public class ManagerMenu extends AbstractContainerMenu {
         this.ssid = buf.readUtf(32);
         int n = Math.min(64, buf.readVarInt());
         this.links = new ArrayList<>(n);
-        this.router = null;
+        this.terminalBe = null;
         int start = 0;
         for (int li = 0; li < n; li++) {
             BlockPos pos = buf.readBlockPos();
@@ -252,30 +288,28 @@ public class ManagerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (router == null) {
+        if (terminalBe == null) {
             return true; // client
         }
-        // Network changes (new devices, addresses, names) do not close the terminal: its slots read the devices
-        // live (a removed one is just empty), and reopening shows the new set.
-        if (router.isRemoved() || router.getLevel() != player.level()
-                || router.getLevel().getBlockEntity(router.getBlockPos()) != router || !router.allows(player)
-                || !(router.getLevel().getBlockEntity(managerPos) instanceof TerminalBlockEntity)
-                || router.onlineClient(managerPos) == null) {
+        // Network changes do not close the terminal: its slots read the storages live (a removed one is just
+        // empty), and reopening shows the new set.
+        if (terminalBe.isRemoved() || terminalBe.getLevel() != player.level()
+                || !player.level().isLoaded(managerPos) || player.level().getBlockEntity(managerPos) != terminalBe) {
             return false;
         }
         double range = Config.SERVER.openRange.get() + CLOSE_MARGIN;
         return player.distanceToSqr(Vec3.atCenterOf(managerPos)) <= range * range;
     }
 
-    /** Buttons: 0 = use as my inventory; 1 = network settings; 99 / 100 + n = which device is in the main window. */
+    /** Buttons: 0 = use as my inventory; 1 = the terminal's network settings; 99 / 100 + n = which device is in the main window. */
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (id == BUTTON_BIND && player instanceof ServerPlayer sp) {
             Binding.toggle(sp, managerPos);
             return true;
         }
-        if (id == BUTTON_SETTINGS && player instanceof ServerPlayer sp && router != null) {
-            NetActions.openSettings(sp, router);
+        if (id == BUTTON_SETTINGS && player instanceof ServerPlayer sp && terminalBe != null) {
+            DeviceUi.open(sp, terminalBe); // the terminal's own network settings
             return true;
         }
         if (id == BUTTON_FOCUS_NONE) {
@@ -289,9 +323,9 @@ public class ManagerMenu extends AbstractContainerMenu {
         return false;
     }
 
-    /** The layout the player arranged (server): saved per device in the router. */
+    /** The layout the player arranged (server): saved per storage in the terminal. */
     public void applyLayout(Player player, List<Integer> sides, List<Integer> ranks) {
-        if (router == null || !stillValid(player) || sides.size() != links.size() || ranks.size() != links.size()) {
+        if (terminalBe == null || !stillValid(player) || sides.size() != links.size() || ranks.size() != links.size()) {
             return;
         }
         List<Long> positions = new ArrayList<>(links.size());
@@ -303,7 +337,7 @@ public class ManagerMenu extends AbstractContainerMenu {
             s.add(side == TerminalBlockEntity.LEFT || side == TerminalBlockEntity.RIGHT ? side : TerminalBlockEntity.TABS);
             r.add(Math.max(0, Math.min(255, ranks.get(i))));
         }
-        router.applyLayout(positions, s, r);
+        terminalBe.applyLayout(positions, s, r);
         for (int i = 0; i < links.size(); i++) {
             links.get(i).side = s.get(i);
             links.get(i).rank = r.get(i);

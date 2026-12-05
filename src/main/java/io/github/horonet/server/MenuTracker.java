@@ -393,7 +393,7 @@ public final class MenuTracker {
                 missing |= d > 0;
             }
             if (missing && touched.isEmpty()) {
-                io.github.horonet.lan.NetPull.explain(player);
+                io.github.horonet.net.device.NetPull.explain(player);
             }
             if (!touched.isEmpty()) {
                 player.containerMenu.broadcastChanges();
@@ -409,7 +409,7 @@ public final class MenuTracker {
     }
 
     /**
-     * After the pinned windows: the storages of the HoroNet network the player stands in (if they may use it),
+     * After the pinned windows: the storage interfaces the player's Network Tablet reaches,
      * through each storage's own extract, never more than fits into the inventory.
      */
     private static void pullFromNetwork(ServerPlayer player, List<List<ItemStack>> inputs, int[] deficit,
@@ -418,13 +418,12 @@ public final class MenuTracker {
         for (int d : deficit) {
             any |= d > 0;
         }
-        io.github.horonet.lan.RouterBlockEntity net = any ? io.github.horonet.lan.NetPull.networkOf(player) : null;
-        if (net == null) {
+        if (!any) {
             return;
         }
         Inventory inv = player.getInventory();
         List<Long> ids = new ArrayList<>();
-        List<net.neoforged.neoforge.items.IItemHandler> sources = io.github.horonet.lan.NetPull.sources(player, net, ids);
+        List<net.neoforged.neoforge.items.IItemHandler> sources = io.github.horonet.net.device.NetPull.sources(player, ids);
         for (int hi = 0; hi < sources.size(); hi++) {
             net.neoforged.neoforge.items.IItemHandler h = sources.get(hi);
             boolean took = false;
@@ -437,7 +436,7 @@ public final class MenuTracker {
                     if (deficit[i] <= 0 || !matches(inputs.get(i), it)) {
                         continue;
                     }
-                    int fit = io.github.horonet.lan.NetPull.roomFor(inv, it);
+                    int fit = io.github.horonet.net.device.NetPull.roomFor(inv, it);
                     if (fit <= 0) {
                         if (took) {
                             touched.add(ids.get(hi));
@@ -713,7 +712,7 @@ public final class MenuTracker {
             int t = now(player);
             if (t - st.netTick >= 40) {
                 st.netTick = t;
-                st.netHash = io.github.horonet.lan.NetPull.sendSummary(player, st.netHash == 0 ? -1 : st.netHash);
+                st.netHash = io.github.horonet.net.device.NetPull.sendSummary(player, st.netHash == 0 ? -1 : st.netHash);
             }
         } else if (st.netHash != 0) {
             st.netHash = 0;

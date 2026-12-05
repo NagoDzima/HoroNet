@@ -12,7 +12,7 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("11");
+        PayloadRegistrar registrar = event.registrar("12");
 
         // Client handlers live in client-only classes; a lambda body is only linked when it
         // actually runs, which never happens on a dedicated server.
@@ -44,20 +44,8 @@ public final class Network {
                         MenuTracker.onPinSlot(player, payload.pinId(), payload.slot(), payload.button(), payload.shift());
                     }
                 });
-        registrar.playToClient(RouterSyncPayload.TYPE, RouterSyncPayload.STREAM_CODEC,
-                (payload, context) -> io.github.horonet.client.ClientNet.openRouter(payload));
-        registrar.playToClient(NetworkViewPayload.TYPE, NetworkViewPayload.STREAM_CODEC,
-                (payload, context) -> io.github.horonet.client.NetworkView.handle(payload));
         registrar.playToClient(NetworkItemsPayload.TYPE, NetworkItemsPayload.STREAM_CODEC,
                 (payload, context) -> io.github.horonet.client.ClientPull.handleNetwork(payload));
-        registrar.playToClient(ServiceSyncPayload.TYPE, ServiceSyncPayload.STREAM_CODEC,
-                (payload, context) -> io.github.horonet.client.ClientNet.openService(payload));
-        registrar.playToServer(ServiceActionPayload.TYPE, ServiceActionPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer player) {
-                        io.github.horonet.lan.NetServices.handle(player, payload);
-                    }
-                });
         registrar.playToClient(ScenarioPayloads.Sync.TYPE, ScenarioPayloads.Sync.STREAM_CODEC,
                 (payload, context) -> io.github.horonet.client.ClientNet.openScenario(payload));
         registrar.playToServer(ScenarioPayloads.Edit.TYPE, ScenarioPayloads.Edit.STREAM_CODEC,
@@ -66,10 +54,15 @@ public final class Network {
                         io.github.horonet.scenario.ScenarioActions.handle(player, payload);
                     }
                 });
-        registrar.playToServer(RouterActionPayload.TYPE, RouterActionPayload.STREAM_CODEC,
+        // device screens: config + status down, command lines up, CLI output down
+        registrar.playToClient(DeviceSyncPayload.TYPE, DeviceSyncPayload.STREAM_CODEC,
+                (payload, context) -> io.github.horonet.client.ClientDevices.handleSync(payload));
+        registrar.playToClient(CliOutputPayload.TYPE, CliOutputPayload.STREAM_CODEC,
+                (payload, context) -> io.github.horonet.client.ClientDevices.handleOutput(payload));
+        registrar.playToServer(DeviceCommandPayload.TYPE, DeviceCommandPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) {
-                        io.github.horonet.lan.NetActions.handle(player, payload);
+                        io.github.horonet.net.DeviceUi.handle(player, payload);
                     }
                 });
         registrar.playToClient(BoundManagerPayload.TYPE, BoundManagerPayload.STREAM_CODEC,

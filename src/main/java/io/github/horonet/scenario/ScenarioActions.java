@@ -1,8 +1,6 @@
 package io.github.horonet.scenario;
 
 import io.github.horonet.Config;
-import io.github.horonet.lan.NetIndex;
-import io.github.horonet.lan.RouterBlockEntity;
 import io.github.horonet.network.ScenarioData;
 import io.github.horonet.network.ScenarioPayloads;
 import java.util.HashMap;
@@ -24,17 +22,15 @@ public final class ScenarioActions {
     private ScenarioActions() {}
 
     static void open(ServerPlayer player, ScenarioBlockEntity be) {
-        RouterBlockEntity r = NetIndex.covering(player.level(), be.getBlockPos());
-        if (r != null && !r.allows(player)) {
-            player.displayClientMessage(Component.translatable("horonet.net.no_access", r.ssid()), true);
-            return;
-        }
-        PacketDistributor.sendToPlayer(player, sync(player, be, r));
+        PacketDistributor.sendToPlayer(player, sync(player, be));
     }
 
-    private static ScenarioPayloads.Sync sync(ServerPlayer player, ScenarioBlockEntity be, RouterBlockEntity r) {
-        return new ScenarioPayloads.Sync(be.getBlockPos(), be.canEdit(player, r), r != null ? r.ssid() : "",
-                r != null ? r.subnet() : "", r != null, be.powered() ? 15 : 0, be.scenarios().stream().map(ScenarioData::copy).toList());
+    /** ssid = the controller's hostname, subnet = first three parts of its address ("" when offline). */
+    private static ScenarioPayloads.Sync sync(ServerPlayer player, ScenarioBlockEntity be) {
+        String prefix = be.subnetPrefix();
+        String name = be.hostname();
+        return new ScenarioPayloads.Sync(be.getBlockPos(), be.canEdit(player), name.length() > 32 ? name.substring(0, 32) : name,
+                prefix, !prefix.isEmpty(), be.powered() ? 15 : 0, be.scenarios().stream().map(ScenarioData::copy).toList());
     }
 
     public static void handle(ServerPlayer player, ScenarioPayloads.Edit e) {
@@ -51,14 +47,10 @@ public final class ScenarioActions {
         if (player.distanceToSqr(Vec3.atCenterOf(e.pos())) > range * range) {
             return;
         }
-        RouterBlockEntity r = NetIndex.covering(player.level(), e.pos());
-        if (r != null && !r.allows(player)) {
-            return;
-        }
         List<ScenarioData> list = be.scenarios();
         boolean valid = e.index() >= 0 && e.index() < list.size();
-        if (!be.canEdit(player, r)) {
-            player.displayClientMessage(Component.translatable("horonet.router.owner_only"), true);
+        if (!be.canEdit(player)) {
+            player.displayClientMessage(Component.translatable("horonet.device.owner_only", be.ownerName()), true);
         } else {
             ScenarioData d = e.data().copy().clean();
             switch (e.op()) {
@@ -93,10 +85,10 @@ public final class ScenarioActions {
                     if (valid) {
                         d.fired = list.get(e.index()).fired;
                         list.set(e.index(), d);
-                        if (r != null) {
-                            be.run((ServerLevel) player.level(), r, d);
+                        if (be.online()) {
+                            be.run((ServerLevel) player.level(), d);
                         } else {
-                            player.displayClientMessage(Component.translatable("horonet.net.no_network"), true);
+                            player.displayClientMessage(Component.translatable("horonet.scenario.offline"), true);
                         }
                     }
                 }
@@ -105,6 +97,6 @@ public final class ScenarioActions {
             be.resetState();
             be.setChanged();
         }
-        PacketDistributor.sendToPlayer(player, sync(player, be, r));
+        PacketDistributor.sendToPlayer(player, sync(player, be));
     }
 }

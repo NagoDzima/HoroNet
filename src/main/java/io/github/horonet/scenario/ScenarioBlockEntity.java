@@ -1,13 +1,17 @@
 package io.github.horonet.scenario;
 
-import io.github.horonet.lan.NetIndex;
-import io.github.horonet.lan.RouterBlockEntity;
+import io.github.horonet.net.Ip;
+import io.github.horonet.net.NetDeviceBlockEntity;
+import io.github.horonet.net.NetHost;
+import io.github.horonet.net.Proto;
+import io.github.horonet.net.device.StorageInterfaceBlockEntity;
+import io.github.horonet.net.engine.HostStatus;
+import io.github.horonet.net.engine.NetEngine;
 import io.github.horonet.network.ScenarioData;
 import io.github.horonet.network.ScenarioPayloads;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -24,23 +28,25 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 /**
- * A smart-home hub for a HoroNet network: up to {@link ScenarioPayloads#MAX} rules "WHEN something happens ->
- * DO something". It only works inside a network; devices are addressed by their network address.
+ * A smart-home hub on a HoroNet network: up to {@link ScenarioPayloads#MAX} rules "WHEN something happens ->
+ * DO something". It is a network host: it needs a working IP configuration; storages are addressed by the last
+ * part of their address in the controller's own /24 and must be reachable with STORAGE.
+ * (Interim 0.14 version: package S reworks the rules around sensors and actuators.)
  * Triggers fire on an edge (a condition becoming true), so a rule runs once per event, not every second.
  */
-public class ScenarioBlockEntity extends BlockEntity {
+public class ScenarioBlockEntity extends NetDeviceBlockEntity {
     /** How many items one MOVE may carry at most (per run). */
     private static final int MOVE_LIMIT = 64 * 27;
 
+    /** Players this close get messages / count for "player nearby". */
+    private static final double NEAR = 32.0;
     private final List<ScenarioData> scenarios = new ArrayList<>();
-    @Nullable private UUID owner;
     /** Steady output set by ON / OFF; a PULSE adds a short signal on top. */
     private boolean steady;
     private int pulse;
@@ -64,20 +70,14 @@ public class ScenarioBlockEntity extends BlockEntity {
         return steady || pulse > 0;
     }
 
-    void setOwner(Player p) {
-        owner = p.getUUID();
-        setChanged();
+    /** May this player change the rules? Same as configuring the device (owner or console password). */
+    public boolean canEdit(Player p) {
+        return canConfigure(p);
     }
 
-    /** May this player change the rules? The network owner may; without a network, whoever placed the block. */
-    public boolean canEdit(Player p, @Nullable RouterBlockEntity r) {
-        if (r != null) {
-            return r.isOwner(p);
-        }
-        if (owner == null) {
-            setOwner(p);
-        }
-        return owner.equals(p.getUUID());
+    /** Is the controller on the network (link + usable address)? */
+    public boolean online() {
+        return level instanceof ServerLevel sl && NetEngine.of(sl).status(this).usable();
     }
 
     /** Forget edges and counters (after an edit): the next check only looks, it does not fire. */
@@ -89,8 +89,11 @@ public class ScenarioBlockEntity extends BlockEntity {
 
     // ------------------------------------------------------------------ ticking
 
-    public static void serverTick(Level level, BlockPos pos, BlockState state, ScenarioBlockEntity be) {
-        be.tick((ServerLevel) level, pos);
+    @Override
+    public void serverTick() {
+        if (level instanceof ServerLevel sl) {
+            tick(sl, worldPosition);
+        }
     }
 
     private void tick(ServerLevel level, BlockPos pos) {
@@ -105,27 +108,27 @@ public class ScenarioBlockEntity extends BlockEntity {
         if (quiet > 0) {
             quiet--;
         }
-        RouterBlockEntity router = null;
+        boolean router = false;
         if (rising || ++tick % 20 == 0) {
-            router = NetIndex.covering(level, pos);
+            router = online();
         }
-        if (rising && router != null) {
+        if (rising && router) {
             for (int i = 0; i < scenarios.size(); i++) {
                 ScenarioData s = scenarios.get(i);
                 if (s.enabled && s.trigger == ScenarioData.T_REDSTONE) {
-                    run(level, router, s);
+                    run(level, s);
                 }
             }
         }
-        if (tick % 20 == 0 && router != null) {
-            check(level, router);
+        if (tick % 20 == 0 && router) {
+            check(level);
         }
         if (was != powered()) {
             updatePower(level, pos);
         }
     }
 
-    private void check(ServerLevel level, RouterBlockEntity r) {
+    private void check(ServerLevel level) {
         for (int i = 0; i < scenarios.size(); i++) {
             ScenarioData s = scenarios.get(i);
             if (!s.enabled) {
@@ -138,21 +141,21 @@ public class ScenarioBlockEntity extends BlockEntity {
                     fire = primed;
                 }
             } else if (s.trigger != ScenarioData.T_REDSTONE) {
-                boolean now = condition(level, r, s);
+                boolean now = condition(level, s);
                 fire = primed && now && !last[i];
                 last[i] = now;
             }
             if (fire) {
-                run(level, r, s);
+                run(level, s);
             }
         }
         primed = true;
     }
 
-    private boolean condition(ServerLevel level, RouterBlockEntity r, ScenarioData s) {
+    private boolean condition(ServerLevel level, ScenarioData s) {
         return switch (s.trigger) {
             case ScenarioData.T_BELOW, ScenarioData.T_ABOVE -> {
-                IItemHandler h = handler(level, r, s.tDevice);
+                IItemHandler h = handler(level, s.tDevice);
                 if (h == null) {
                     yield false;
                 }
@@ -170,7 +173,7 @@ public class ScenarioBlockEntity extends BlockEntity {
             case ScenarioData.T_NIGHT -> level.isNight();
             case ScenarioData.T_PLAYER -> {
                 for (ServerPlayer p : level.players()) {
-                    if (!p.isSpectator() && r.covers(p.blockPosition()) && r.allows(p)) {
+                    if (!p.isSpectator() && p.distanceToSqr(worldPosition.getCenter()) <= NEAR * NEAR) {
                         yield true;
                     }
                 }
@@ -181,18 +184,18 @@ public class ScenarioBlockEntity extends BlockEntity {
     }
 
     /** Runs a rule's action now. */
-    void run(ServerLevel level, RouterBlockEntity r, ScenarioData s) {
+    void run(ServerLevel level, ScenarioData s) {
         switch (s.action) {
             case ScenarioData.A_PULSE -> pulse = 10;
             case ScenarioData.A_ON -> steady = true;
             case ScenarioData.A_OFF -> steady = false;
-            case ScenarioData.A_MOVE -> move(level, r, s);
+            case ScenarioData.A_MOVE -> move(level, s);
             case ScenarioData.A_MESSAGE -> {
                 Component msg = Component.translatable("horonet.scenario.message",
                         s.name.isEmpty() ? Component.translatable("block.horonet.scenario_controller") : Component.literal(s.name),
                         s.aText);
                 for (ServerPlayer p : level.players()) {
-                    if (r.covers(p.blockPosition()) && r.allows(p)) {
+                    if (p.distanceToSqr(worldPosition.getCenter()) <= NEAR * NEAR) {
                         p.displayClientMessage(msg, true);
                     }
                 }
@@ -207,12 +210,12 @@ public class ScenarioBlockEntity extends BlockEntity {
         updatePower(level, worldPosition);
     }
 
-    private void move(ServerLevel level, RouterBlockEntity r, ScenarioData s) {
+    private void move(ServerLevel level, ScenarioData s) {
         if (s.aFrom == s.aTo) {
             return;
         }
-        IItemHandler from = handler(level, r, s.aFrom);
-        IItemHandler to = handler(level, r, s.aTo);
+        IItemHandler from = handler(level, s.aFrom);
+        IItemHandler to = handler(level, s.aTo);
         if (from == null || to == null) {
             return;
         }
@@ -244,17 +247,36 @@ public class ScenarioBlockEntity extends BlockEntity {
         }
     }
 
+    /** The storage behind a storage interface at "own /24 + octet", if reachable with STORAGE. */
     @Nullable
-    private static IItemHandler handler(ServerLevel level, RouterBlockEntity r, int ip) {
-        if (ip <= 0) {
+    private IItemHandler handler(ServerLevel level, int octet) {
+        if (octet <= 0 || octet > 255) {
             return null;
         }
-        for (RouterBlockEntity.Device d : r.devices()) {
-            if (d.ip == ip && d.usable() && level.isLoaded(d.pos)) {
-                return level.getCapability(Capabilities.ItemHandler.BLOCK, d.pos, null);
-            }
+        NetEngine engine = NetEngine.of(level);
+        HostStatus st = engine.status(this);
+        if (!st.usable()) {
+            return null;
+        }
+        int ip = (st.ip() & 0xFFFFFF00) | octet;
+        NetHost h = engine.findByIp(this, ip);
+        if (h != null && h.device() instanceof StorageInterfaceBlockEntity si && engine.reach(this, si, Proto.STORAGE)) {
+            return si.inventory();
         }
         return null;
+    }
+
+    /** First three parts of the controller's address ("10.0.0"), or "" when it has none. */
+    public String subnetPrefix() {
+        if (!(level instanceof ServerLevel sl)) {
+            return "";
+        }
+        HostStatus st = NetEngine.of(sl).status(this);
+        if (st.ip() == 0 || !st.usable()) {
+            return "";
+        }
+        String f = Ip.format(st.ip());
+        return f.substring(0, f.lastIndexOf('.'));
     }
 
     @Nullable
@@ -276,28 +298,27 @@ public class ScenarioBlockEntity extends BlockEntity {
     // ------------------------------------------------------------------ saving
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public int power() {
+        return powered() ? 15 : 0;
+    }
+
+    @Override
+    protected void saveExtra(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (ScenarioData s : scenarios) {
             list.add(s.save());
         }
         tag.put("scenarios", list);
-        if (owner != null) {
-            tag.putUUID("owner", owner);
-        }
         tag.putBoolean("steady", steady);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadExtra(CompoundTag tag, HolderLookup.Provider registries) {
         scenarios.clear();
         ListTag list = tag.getList("scenarios", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size() && i < ScenarioPayloads.MAX; i++) {
             scenarios.add(ScenarioData.load(list.getCompound(i)));
         }
-        owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
         steady = tag.getBoolean("steady");
         resetState();
     }

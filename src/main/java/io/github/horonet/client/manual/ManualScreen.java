@@ -81,17 +81,17 @@ public class ManualScreen extends Screen {
         super(Component.translatable("item.horonet.manual"));
         this.startChapter = chapter;
         this.parent = parent;
-        chapters.add(new Chapter("first", new ItemStack(HoroRegistry.ROUTER_ITEM.get()), 0xFF3F8F5A,
+        chapters.add(new Chapter("first", new ItemStack(HoroRegistry.ROUTER.get()), 0xFF3F8F5A,
                 new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "cov", "p2"}));
-        chapters.add(new Chapter("router", new ItemStack(HoroRegistry.ROUTER_ITEM.get()), GOLD,
+        chapters.add(new Chapter("router", new ItemStack(HoroRegistry.ROUTER.get()), GOLD,
                 new String[] {"p1", "cov", "p2", "p3", "recipe:router"}));
-        chapters.add(new Chapter("addresses", new ItemStack(HoroRegistry.DHCP_ITEM.get()), 0xFF2E7D32,
+        chapters.add(new Chapter("addresses", new ItemStack(HoroRegistry.DHCP_SERVER.get()), 0xFF2E7D32,
                 new String[] {"p1", "p2", "p3", "recipe:dhcp_server"}));
-        chapters.add(new Chapter("names", new ItemStack(HoroRegistry.DNS_ITEM.get()), 0xFF3F6FB5,
+        chapters.add(new Chapter("names", new ItemStack(HoroRegistry.DNS_SERVER.get()), 0xFF3F6FB5,
                 new String[] {"p1", "p2", "recipe:dns_server"}));
-        chapters.add(new Chapter("repeater", new ItemStack(HoroRegistry.REPEATER_ITEM.get()), 0xFF8A5BB5,
+        chapters.add(new Chapter("repeater", new ItemStack(HoroRegistry.REPEATER.get()), 0xFF8A5BB5,
                 new String[] {"p1", "cov2", "p2", "recipe:repeater"}));
-        chapters.add(new Chapter("terminal", new ItemStack(HoroRegistry.TERMINAL_ITEM.get()), 0xFF6B4A2B,
+        chapters.add(new Chapter("terminal", new ItemStack(HoroRegistry.TERMINAL.get()), 0xFF6B4A2B,
                 new String[] {"p1", "p2", "p3", "recipe:terminal"}));
         chapters.add(new Chapter("access", new ItemStack(Items.IRON_DOOR), 0xFF8B3030, new String[] {"p1", "p2"}));
         chapters.add(new Chapter("crafting", new ItemStack(Items.CRAFTING_TABLE), 0xFFB06A2A,
@@ -101,7 +101,7 @@ public class ManualScreen extends Screen {
         chapters.add(new Chapter("windows", new ItemStack(Items.CHEST), 0xFF5A5A8A, new String[] {"p1", "p2"}));
         chapters.add(new Chapter("faq", new ItemStack(Items.BOOK), 0xFF707070,
                 new String[] {"q1", "q2", "q3", "q4", "q5"}));
-        chapters.add(chapters.size() - 1, new Chapter("scenarios", new ItemStack(HoroRegistry.SCENARIO_ITEM.get()), 0xFFB07000,
+        chapters.add(chapters.size() - 1, new Chapter("scenarios", new ItemStack(HoroRegistry.SCENARIO.get()), 0xFFB07000,
                 new String[] {"p1", "p2", "p3", "p4", "recipe:scenario_controller"}));
     }
 
@@ -334,13 +334,13 @@ public class ManualScreen extends Screen {
                 g.pose().pushPose();
                 g.pose().translate(cx - 6, cy - 6, 0);
                 g.pose().scale(0.75f, 0.75f, 1f);
-                g.renderItem(new ItemStack(HoroRegistry.ROUTER_ITEM.get()), 0, 0);
+                g.renderItem(new ItemStack(HoroRegistry.ROUTER.get()), 0, 0);
                 g.pose().popPose();
                 if (withRepeater) {
                     g.pose().pushPose();
                     g.pose().translate(rx + 61, ry + 25, 0);
                     g.pose().scale(0.75f, 0.75f, 1f);
-                    g.renderItem(new ItemStack(HoroRegistry.REPEATER_ITEM.get()), 0, 0);
+                    g.renderItem(new ItemStack(HoroRegistry.REPEATER.get()), 0, 0);
                     g.pose().popPose();
                 }
                 g.drawString(font, Component.translatable(withRepeater ? "horonet.manual.cov.repeater" : "horonet.manual.cov.router"),

@@ -71,10 +71,10 @@ public final class Config {
         public final ModConfigSpec.DoubleValue pinRange;
         public final ModConfigSpec.BooleanValue allowIngredientPull;
         public final ModConfigSpec.BooleanValue vanillaPinsOnly;
-        public final ModConfigSpec.IntValue routerRadius;
-        public final ModConfigSpec.IntValue repeaterRadius;
-        public final ModConfigSpec.IntValue maxRepeaters;
-        public final ModConfigSpec.IntValue maxDevices;
+        public final ModConfigSpec.IntValue maxCableLength;
+        public final ModConfigSpec.DoubleValue wifiRange;
+        public final ModConfigSpec.IntValue rebuildInterval;
+        public final ModConfigSpec.IntValue maxDevicesPerLevel;
         public final ModConfigSpec.IntValue terminalMaxDevices;
         public final ModConfigSpec.DoubleValue openRange;
 
@@ -100,21 +100,21 @@ public final class Config {
                             "(chests, barrels...; never from furnaces or machine outputs).")
                     .define("allowIngredientPull", true);
             vanillaPinsOnly = b.comment("Only vanilla blocks can be pinned from their window. Modded storages and",
-                            "machines join a HoroNet network instead.")
+                            "machines join a HoroNet network through a storage interface instead.")
                     .define("vanillaPinsOnly", true);
             b.pop();
             b.push("network");
-            routerRadius = b.comment("A router covers a square around itself: this many blocks to each side (and up / down).")
-                    .defineInRange("routerRadius", 12, 2, 32);
-            repeaterRadius = b.comment("A repeater covers a square of this radius; it must stand inside the network to join it.")
-                    .defineInRange("repeaterRadius", 10, 2, 32);
-            maxRepeaters = b.comment("How many repeaters one network can chain.")
-                    .defineInRange("maxRepeaters", 8, 0, 32);
-            maxDevices = b.comment("How many storages / machines one network can hold.")
-                    .defineInRange("maxDevices", 128, 1, 512);
+            maxCableLength = b.comment("A cable segment longer than this (blocks) does not work (\"cable too long\").")
+                    .defineInRange("maxCableLength", 100, 4, 512);
+            wifiRange = b.comment("Range of an access point / Wi-Fi repeater radio (blocks, spherical).")
+                    .defineInRange("wifiRange", 24.0, 4.0, 128.0);
+            rebuildInterval = b.comment("The network is recomputed at least this often (ticks): Wi-Fi movement, DHCP leases.")
+                    .defineInRange("rebuildInterval", 40, 10, 400);
+            maxDevicesPerLevel = b.comment("At most this many network devices per dimension take part in the network.")
+                    .defineInRange("maxDevicesPerLevel", 1024, 16, 8192);
             terminalMaxDevices = b.comment("How many devices a Network Terminal shows at once.")
                     .defineInRange("terminalMaxDevices", 16, 1, 64);
-            openRange = b.comment("A terminal or router can be used (and a terminal opened with E) from this far away (blocks).")
+            openRange = b.comment("A device screen can be used (and a terminal opened with E) from this far away (blocks).")
                     .defineInRange("openRange", 32.0, 4.0, 128.0);
             b.pop();
         }
