@@ -492,6 +492,11 @@ public final class NetEngine {
         return out;
     }
 
+    /** Forgets a device's ARP cache (clear arp). */
+    public void clearArp(NetHost dev) {
+        arpTables.remove(dev.netKey());
+    }
+
     /** MAC address table of a switch: {vlan, mac, port}. */
     public List<String[]> macTable(NetHost sw) {
         Topology t = fresh();
