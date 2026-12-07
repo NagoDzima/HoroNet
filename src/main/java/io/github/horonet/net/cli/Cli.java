@@ -19,8 +19,10 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
  * tablets, small command sets for the rest (see docs/commands-0.14.md).
  *
  * <p>One session per player per device keeps the mode (and ssh / telnet sessions opened from a PC). A line that
- * starts with {@code ::} is a <b>batch</b>: the rest is split at {@code ;} and run in a fresh scratch session of
- * the device's own interpreter (routers / switches start in privileged mode), so GUIs can send canonical
+ * starts with {@code ::} is a <b>batch</b>: the rest is split at {@code ;} (not inside {@code "double quotes"}) and
+ * run in a fresh scratch session of the device's own interpreter (routers / switches start in privileged mode for
+ * the owner; with an enable secret, other players start in user mode and must {@code enable} first), so GUIs can
+ * send canonical
  * commands without disturbing the console session, e.g.
  * {@code ":: conf t; int g0/0; ip address 10.0.0.1 255.255.255.0; no shut"}.
  */
@@ -93,13 +95,56 @@ public final class Cli {
 
     /** "::a; b; c" -> run each part in a scratch session; the prompt of the real session is kept. */
     private static CliResult batch(ServerPlayer player, NetHost device, String body) {
+        if (body.strip().endsWith("/raw")) {
+            // screen refreshes (Desktop network list / map): background checks, no ACL hit counting
+            return io.github.horonet.net.engine.NetEngine.quietly(player.serverLevel(),
+                    () -> runBatch(player, device, body));
+        }
+        return runBatch(player, device, body);
+    }
+
+    /** Does the batch start in privileged mode? Not for a non-owner when an enable secret is set. */
+    private static boolean batchPrivileged(ServerPlayer player, NetHost device) {
+        NetDeviceBlockEntity be = device.device();
+        if (be == null) {
+            return true;
+        }
+        String secret = be.router != null ? be.router.enableSecret : be.sw != null ? be.sw.enableSecret : "";
+        return secret.isEmpty() || be.isOwner(player);
+    }
+
+    /** Splits a batch at ';' outside "double quotes" (a backslash escapes the next character inside quotes). */
+    static List<String> splitBatch(String body) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder b = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < body.length(); i++) {
+            char ch = body.charAt(i);
+            if (quoted && ch == '\\' && i + 1 < body.length()) {
+                b.append(ch).append(body.charAt(++i));
+                continue;
+            }
+            if (ch == '"') {
+                quoted = !quoted;
+            } else if (ch == ';' && !quoted) {
+                parts.add(b.toString());
+                b.setLength(0);
+                continue;
+            }
+            b.append(ch);
+        }
+        parts.add(b.toString());
+        return parts;
+    }
+
+    private static CliResult runBatch(ServerPlayer player, NetHost device, String body) {
         Shell sh = Shell.create(device, null);
-        if (sh instanceof IosShell ios) {
+        if (sh instanceof IosShell ios && batchPrivileged(player, device)) {
             ios.privileged();
         }
         Session scratch = new Session(sh);
         List<String> out = new ArrayList<>();
-        for (String part : body.split(";")) {
+        for (String part : splitBatch(body)) {
             String l = part.strip();
             if (l.isEmpty()) {
                 continue;

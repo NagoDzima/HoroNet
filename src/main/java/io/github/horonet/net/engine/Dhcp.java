@@ -187,13 +187,14 @@ final class Dhcp {
             ip = existing.ip();
         } else {
             int start = pool.start != 0 && pool.contains(pool.start) ? pool.start : pool.network + 1;
+            java.util.Set<Integer> taken = taken(t, dc, dom, client.mac, self);
             for (int i = 0; i < pool.maxUsers && ip == 0; i++) {
                 int a = start + i;
                 if (!pool.contains(a)) {
                     break;
                 }
                 if (!Ip.isHostAddress(a, pool.prefix) || a == c.serverEp.ip || a == pool.router || a == pool.dns
-                        || leasedToOther(dc, a, client.mac, t.now) || inUse(t, dom, a, self)) {
+                        || taken.contains(a)) {
                     continue;
                 }
                 ip = a;
@@ -218,13 +219,20 @@ final class Dhcp {
         return new Offer(ip, pool.prefix, pool.router, pool.dns, c.serverEp.ip, expires);
     }
 
-    private static boolean leasedToOther(DhcpConfig dc, int ip, long mac, long now) {
+    /** Addresses leased to other clients (unexpired) plus those answering ARP in the client's domain. */
+    private static java.util.Set<Integer> taken(Topology t, DhcpConfig dc, int dom, long mac, @Nullable Ep self) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
         for (Map.Entry<Long, DhcpConfig.Lease> e : dc.leases.entrySet()) {
-            if (e.getKey() != mac && e.getValue().ip() == ip && e.getValue().expires() > now) {
-                return true;
+            if (e.getKey() != mac && e.getValue().expires() > t.now) {
+                out.add(e.getValue().ip());
             }
         }
-        return false;
+        for (Ep e : t.epsByDomain.getOrDefault(dom, List.of())) {
+            if (e != self) {
+                out.add(e.ip);
+            }
+        }
+        return out;
     }
 
     /** Someone in the client's domain already answers ARP for this address (conflict detection). */

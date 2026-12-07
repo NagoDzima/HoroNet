@@ -147,7 +147,7 @@ final class HostPages {
         p.caption(0, y, "act.pulse_len");
         Ui.Field pl = p.field("act.pulse", FX, y, 40, String.valueOf(a.getInt("pulse")), DeviceScreen.DIGITS, 4);
         Runnable setPulse = () -> {
-            int v = s.parseInt(pl, 1, 1200, "act.pulse_len");
+            int v = s.parseInt(pl, 1, io.github.horonet.net.config.ActuatorConfig.MAX_PULSE, "act.pulse_len");
             if (v != Integer.MIN_VALUE) {
                 s.config("set pulse " + v);
                 s.applied(pl);
@@ -200,7 +200,10 @@ final class HostPages {
         } else {
             p.text(46, 14, CW - 46, tr("storage.none"), Ui.BAD);
         }
-        p.text(0, 60, CW, tr("storage.hint"), Ui.GREY);
+        p.caption(0, 60, "storage.shared");
+        p.toggle(FX, 61, sg.getBoolean("shared"), on -> s.config("shared " + (on ? "on" : "off")));
+        p.text(0, 80, CW, tr("storage.shared_hint"), Ui.GREY);
+        p.text(0, 104, CW, tr("storage.hint"), Ui.GREY);
     }
 
     // ------------------------------------------------------------------ terminal

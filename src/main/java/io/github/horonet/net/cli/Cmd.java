@@ -223,7 +223,10 @@ final class Cmd {
     record Tok(String text, int pos) {
     }
 
-    /** Splits on blanks; "double quotes" group words (the quotes are dropped). */
+    /**
+     * Splits on blanks; "double quotes" group words (the quotes are dropped). Inside quotes a backslash escapes the
+     * next character (a quote or a backslash).
+     */
     static List<Tok> tokenize(String line) {
         List<Tok> out = new ArrayList<>();
         int i = 0;
@@ -240,6 +243,9 @@ final class Cmd {
             if (line.charAt(i) == '"') {
                 i++;
                 while (i < n && line.charAt(i) != '"') {
+                    if (line.charAt(i) == '\\' && i + 1 < n) {
+                        i++;
+                    }
                     b.append(line.charAt(i++));
                 }
                 i++; // closing quote (or end)

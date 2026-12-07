@@ -37,10 +37,20 @@ final class Topology {
 
         void aclHit(Dev router);
 
+        /** Does this trace count ACL hits (explicit traffic) or is it a background check? */
+        default boolean counts() {
+            return true;
+        }
+
         void aclDeny(Dev router, String acl, String iface, boolean in, Proto proto, int src, int dst);
     }
 
     static final Sink NO_SINK = new Sink() {
+        @Override
+        public boolean counts() {
+            return false;
+        }
+
         @Override
         public void arp(Dev on, String iface, int ip, long mac) {
         }
@@ -257,14 +267,25 @@ final class Topology {
             }
             radios.putAll(found);
         }
-        // a repeater whose chain is too long: association reported as failed
-        for (Dev c : candidates) {
-            if (c.kind == Kind.WIFI_REPEATER && !radios.containsKey(c.key)) {
-                Assoc a = assoc.get(c.key);
-                if (a != null && a.radio() != null) {
+        // repeaters that would join deeper than MAX_REPEATER_DEPTH: keep growing a shadow chain (never used for
+        // traffic) so they report chain_too_long instead of not_found
+        Map<String, Radio> shadow = new HashMap<>(radios);
+        boolean grew = true;
+        for (int guard = 0; grew && guard < candidates.size(); guard++) {
+            grew = false;
+            Map<String, Radio> found = new LinkedHashMap<>();
+            for (Dev c : candidates) {
+                if (c.kind != Kind.WIFI_REPEATER || shadow.containsKey(c.key)) {
+                    continue;
+                }
+                Assoc a = associate(shadow, c, c.wc.ssid, c.wc.psk);
+                if (a.radio() != null) {
+                    found.put(c.key, new Radio(c, range.get(c.key), MAX_REPEATER_DEPTH + 1, noisy.get(c.key)));
                     assoc.put(c.key, new Assoc(null, 0, "horonet.wifi.chain_too_long"));
+                    grew = true;
                 }
             }
+            shadow.putAll(found);
         }
         for (Dev d : devs.values()) {
             if (d.kind.isHost() && d.wireless()) {
@@ -274,12 +295,16 @@ final class Topology {
     }
 
     private Assoc associate(Dev client, String ssid, String key) {
+        return associate(radios, client, ssid, key);
+    }
+
+    private static Assoc associate(Map<String, Radio> pool, Dev client, String ssid, String key) {
         if (ssid == null || ssid.isEmpty()) {
             return new Assoc(null, 0, "horonet.wifi.no_ssid");
         }
         Radio best = null;
         double bestD = Double.MAX_VALUE;
-        for (Radio r : radios.values()) {
+        for (Radio r : pool.values()) {
             if (r.dev() == client || !r.dev().wc.ssid.equals(ssid)) {
                 continue;
             }
@@ -316,8 +341,12 @@ final class Topology {
         return "R:" + d.key + ":" + port + ":" + tag;
     }
 
-    /** Which L2 node frames with this tag (0 = untagged) reach on this port. */
-    private Map<Integer, String> tags(PortRef r) {
+    /**
+     * Which L2 node frames with this tag (0 = untagged) reach on this port. A trunk facing a router also takes
+     * frames tagged with its native VLAN into that VLAN (real switches accept them), so a sub-interface with
+     * {@code encapsulation dot1Q <native>} works.
+     */
+    private Map<Integer, String> tags(PortRef r, boolean peerRouter) {
         Dev d = devs.get(r.dev());
         Map<Integer, String> m = new TreeMap<>();
         if (d == null) {
@@ -340,6 +369,9 @@ final class Topology {
             } else {
                 if (d.sc.vlans.containsKey(sp.nativeVlan)) {
                     m.put(0, switchNode(d, sp.nativeVlan));
+                    if (peerRouter) {
+                        m.put(sp.nativeVlan, switchNode(d, sp.nativeVlan));
+                    }
                 }
                 for (int v : d.sc.vlans.keySet()) {
                     if (v != sp.nativeVlan && sp.allows(v)) {
@@ -369,11 +401,19 @@ final class Topology {
                 for (int p = 0; p < RouterConfig.PORTS; p++) {
                     uf.node(routerNode(d, p, 0));
                 }
+                // every sub-interface is its own node: an unconnected one must not share the "unknown" domain
+                for (Map.Entry<Integer, Iface> e : d.rc.subs.entrySet()) {
+                    if (e.getValue().dot1q > 0) {
+                        uf.node(routerNode(d, RouterConfig.portOf(e.getKey()), e.getValue().dot1q));
+                    }
+                }
             }
         }
         for (PortRef[] l : upLinks()) {
-            Map<Integer, String> a = tags(l[0]);
-            Map<Integer, String> b = tags(l[1]);
+            Dev da = devs.get(l[0].dev());
+            Dev db = devs.get(l[1].dev());
+            Map<Integer, String> a = tags(l[0], db != null && db.rc != null);
+            Map<Integer, String> b = tags(l[1], da != null && da.rc != null);
             for (Map.Entry<Integer, String> e : a.entrySet()) {
                 String other = b.get(e.getKey());
                 if (other != null) {
@@ -738,8 +778,10 @@ final class Topology {
         }
         for (Acl.Rule r : acl.rules) {
             if (r.matches(proto, src, dst)) {
-                r.hits++;
-                sink.aclHit(e.dev);
+                if (sink.counts()) {
+                    r.hits++;
+                    sink.aclHit(e.dev);
+                }
                 if (r.permit) {
                     return null;
                 }

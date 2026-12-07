@@ -47,6 +47,11 @@ public final class TabletHost implements NetHost {
     }
 
     @Override
+    public java.util.UUID ownerId() {
+        return player.getUUID();
+    }
+
+    @Override
     public String netKey() {
         return "t" + player.getUUID();
     }
@@ -94,7 +99,7 @@ public final class TabletHost implements NetHost {
     public void configChanged() {
         entry.config.wireless = true;
         data.setDirty();
-        NetEngine.markDirty(player.level());
+        NetEngine.markConfigDirty(player.level());
     }
 
     @Override

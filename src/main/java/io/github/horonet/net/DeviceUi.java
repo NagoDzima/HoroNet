@@ -34,6 +34,11 @@ public final class DeviceUi {
     /** At most this many command lines per player per second. */
     public static final int MAX_LINES_PER_SECOND = 20;
     private static final Map<UUID, long[]> FLOOD = new HashMap<>();
+    /** Console password failures before a lockout, and its length (30 s). */
+    public static final int MAX_FAILURES = 3;
+    public static final long LOCKOUT_TICKS = 600;
+    /** "player|dimension|pos" -> {failures, locked until (game time)}. */
+    private static final Map<String, long[]> FAILURES = new HashMap<>();
 
     private DeviceUi() {}
 
@@ -81,6 +86,20 @@ public final class DeviceUi {
             line = Component.translatable("horonet.device.status.up", be.hostname());
         }
         player.displayClientMessage(line, true);
+        if (be.kind().ports() > 1) {
+            // which face is which port: "Gi0/0 (bottom) up, Gi0/1 (top) unplugged, ..."
+            net.minecraft.network.chat.MutableComponent ports = Component.empty();
+            List<io.github.horonet.net.engine.PortState> states = NetEngine.of(sl).ports(be);
+            for (int i = 0; i < states.size(); i++) {
+                if (i > 0) {
+                    ports.append(", ");
+                }
+                ports.append(be.kind().portName(i, false) + " (")
+                        .append(Component.translatable("horonet.dev.face." + net.minecraft.core.Direction.values()[i].getName()))
+                        .append(") ").append(Component.translatable("horonet.port." + states.get(i).id()));
+            }
+            player.displayClientMessage(Component.translatable("horonet.device.status.ports", be.hostname(), ports), false);
+        }
     }
 
     // ------------------------------------------------------------------ commands
@@ -120,13 +139,45 @@ public final class DeviceUi {
         if (player.distanceToSqr(Vec3.atCenterOf(p.pos())) > range * range) {
             return;
         }
+        if (be.owner() == null) {
+            be.setOwner(player); // placed by an older version: the first player to use it claims it
+        }
         if (!be.canConfigure(player)) {
+            if (line.startsWith("::")) {
+                // automatic refreshes of a locked Desktop are never password attempts
+                reply(player, p, "Password:", List.of("% Device is locked"));
+                return;
+            }
+            String fk = player.getUUID() + "|" + player.level().dimension().location() + "|" + p.pos().asLong();
+            long now = player.level().getGameTime();
+            long[] f = FAILURES.get(fk);
+            if (f != null && f[1] > now) {
+                long secs = (f[1] - now + 19) / 20;
+                reply(player, p, "Password:", List.of("% Too many bad passwords - locked for " + secs + " s"));
+                return;
+            }
             // the only thing a locked device takes is its console password
             if (be.unlock(player, line)) {
+                FAILURES.remove(fk);
                 reply(player, p, "", List.of("Password OK"));
                 sync(player, be, false);
             } else {
-                reply(player, p, "Password:", List.of("% Bad passwords"));
+                if (f == null || f[1] != 0 && f[1] <= now) {
+                    f = new long[] {0, 0};
+                    if (FAILURES.size() > 4096) {
+                        FAILURES.clear();
+                    }
+                    FAILURES.put(fk, f);
+                }
+                if (++f[0] >= MAX_FAILURES) {
+                    f[0] = 0;
+                    f[1] = now + LOCKOUT_TICKS;
+                    be.logEvent("%SEC-4-LOGIN_FAILED: console locked for 30 s after " + MAX_FAILURES
+                            + " bad passwords from " + player.getGameProfile().getName());
+                    reply(player, p, "Password:", List.of("% Bad passwords - locked for " + LOCKOUT_TICKS / 20 + " s"));
+                } else {
+                    reply(player, p, "Password:", List.of("% Bad passwords"));
+                }
             }
             return;
         }
@@ -148,5 +199,8 @@ public final class DeviceUi {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         FLOOD.remove(event.getEntity().getUUID());
+        // lockouts stay across relogs (that would reset them); only expired entries are dropped
+        long now = event.getEntity().level().getGameTime();
+        FAILURES.values().removeIf(f -> f[1] != 0 && f[1] <= now);
     }
 }

@@ -148,7 +148,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     public void configChanged() {
         setChanged();
         if (level != null) {
-            NetEngine.markDirty(level);
+            NetEngine.markConfigDirty(level);
         }
     }
 

@@ -39,7 +39,8 @@ Right-click with a dye recolours that cable block. Item `horonet:cable` (crafted
   1/6/11, radio on/off. Range `network.wifiRange` (default 24 blocks, spherical distance). It bridges wireless
   clients to its wired port (L2, untagged).
 - Wi-Fi repeater (`horonet:repeater`): joins an upstream SSID+key like a client (must be in range of an AP or
-  another repeater of that SSID), then rebroadcasts the same SSID/key with its own range. Chain depth ≤ 4.
+  another repeater of that SSID), then rebroadcasts the same SSID/key with its own range. Chain depth ≤ 4; a
+  repeater that would be deeper reports `horonet.wifi.chain_too_long` (not `not_found`).
 - Wireless host: config `ssid` + `psk`. It associates to the strongest (nearest) radio broadcasting that SSID
   with matching key in range. Signal = 1 − distance/range, shown as bars. Wrong key → "authentication failed".
 - Same-channel radios closer than 8 blocks: each loses 25 % effective range ("interference" in diagnostics).
@@ -58,7 +59,9 @@ Right-click with a dye recolours that cable block. Item `horonet:cable` (crafted
   - AP / repeater → one node `A:mac` (bridges radio + wired port untagged)
   - link A–B joins nodes: access↔access joins the two access VLANs; trunk↔trunk joins every VLAN in both allowed
     lists' intersection plus native↔native (untagged); access↔trunk joins access VLAN with the trunk's native;
-    router untagged ↔ switch access/native; router sub-interface vlan N ↔ switch trunk VLAN N.
+    router untagged ↔ switch access/native; router sub-interface vlan N ↔ switch trunk VLAN N (also when N is the
+    trunk's native VLAN: tagged native frames are accepted). Every router sub-interface is its own L2 node, so an
+    unconnected one is never in a shared "unknown" domain.
   - wireless host ↔ its AP node.
 - Native VLAN mismatch on a trunk, or a sub-interface towards an access port → logged as a warning, behaves like
   real hardware (frames land in the wrong VLAN / are dropped).
@@ -83,7 +86,9 @@ Right-click with a dye recolours that cable block. Item `horonet:cable` (crafted
 - ARP: every successful trace records ARP entries (ip → mac, game time) on the devices involved; entries expire after
   5 minutes. `arp -a` / `show arp` show them.
 - ACLs (router): named or numbered lists of rules `permit|deny PROTO SRC/WILDCARD|any|host X DST... ` with
-  implicit deny at the end; applied per interface `in`/`out`. Hit counters per rule.
+  implicit deny at the end; applied per interface `in`/`out`. Hit counters per rule. Only explicit traffic counts
+  (ping, tracert, ssh/telnet, control, real item moves, DHCP); background checks (crafting summary, terminal
+  storage list, scenario trigger polling, Desktop refreshes) run in `NetEngine.quietly(...)`: no hits, no deny log.
   `Proto` enum: ANY("ip"), ICMP, DHCP, DNS, STORAGE, CONTROL, TELEMETRY, MGMT.
 
 ## 4. Services
@@ -115,6 +120,10 @@ Right-click with a dye recolours that cable block. Item `horonet:cable` (crafted
 | Sensors | see §6 | TELEMETRY hosts. |
 | Actuators | see §6 | CONTROL hosts. |
 
+Storage ownership: a storage interface has `shared` (default off). Crafting pull, scenario MOVE and terminals use
+another player's storage interface only when it is shared (ownerless pre-0.14 interfaces count as shared);
+unshared ones are not listed either.
+
 Crafting pull (JEI/EMI "+"): sources = storage interfaces reachable (STORAGE, both ways) from the player's tablet
 (tablet anywhere in the player's inventory, associated to Wi-Fi and with an IP). Without a tablet: explanation in the
 action bar (`horonet.pull.why.no_tablet`, `…no_wifi`, `…no_ip`, `…no_storage`).
@@ -139,13 +148,15 @@ emits a comparator signal = value and a redstone output when active (configurabl
 
 Actuators:
 - **Network relay** `relay`: redstone output 0..15 on all faces. CONTROL commands `on`, `off`, `toggle`,
-  `pulse [ticks]`, `set N`.
+  `pulse [ticks]`, `set N`. Pulse lengths 1..1200 ticks everywhere (CLI, GUI, CONTROL).
 - **Block activator** `activator`: directional; CONTROL `use` = right-clicks the block in front with an empty
   hand (FakePlayer, owner's UUID for protection mods) — opens doors/trapdoors/gates, presses buttons/levers,
-  rings bells, toggles lamps from other mods; `on`/`off` for blocks with OPEN/POWERED/LIT properties set that
-  property directly when present.
+  rings bells, toggles lamps from other mods; `on`/`off`/`pulse` set OPEN/POWERED/LIT directly, but only for
+  blocks in the tag `horonet:activator_toggleable` (doors, trapdoors, fence gates, redstone lamp); others answer
+  `% BLOCK not supported, use "use"`.
 - Any network device also accepts CONTROL `service on|off` (DHCP/DNS servers, AP radio, scenario controller) and
-  `shutdown|no shutdown PORT` (router/switch) — "activate other blocks of the network".
+  `shutdown|no shutdown PORT` (router/switch) — "activate other blocks of the network" — but only from a host of
+  the same owner (see commands-0.14.md §4); actuators and sensors only check reach / ACLs.
 
 ## 7. Configuration and UI
 
@@ -157,7 +168,9 @@ client screens). So GUI and CLI can never disagree.
 
 Access: right-click opens the device's config screen (Packet-Tracer-like tabs: Physical, Config, specific tabs;
 PC/tablet: Desktop). Allowed for the owner (placer), or anyone who entered the device's console password once
-(remembered per player per device for the session). No password set → owner only. Remote CLI: `ssh`/`telnet IP`
+(remembered per player per device for the session). No password set → owner only. 3 wrong passwords → 30 s
+lockout per player and device. Ownerless (pre-0.14) devices are claimed on first open or first command. Sneak +
+right-click on a router / switch also lists every port with its face (`Gi0/0 (bottom) up, …`). Remote CLI: `ssh`/`telnet IP`
 from a PC/tablet Command Prompt opens the remote device's CLI if MGMT is reachable and the vty password matches.
 
 CLI (server side interpreter, one session per player per device; modes `>` user, `#` enable, `(config)#`,
@@ -191,8 +204,11 @@ All calls work on an up-to-date topology (a dirty engine rebuilds first). Types 
 
 ```java
 NetEngine NetEngine.of(ServerLevel level)
-static void NetEngine.markDirty(Level level)            // no-op on client / when no engine exists yet
+static void NetEngine.markDirty(Level level)            // physical change: rescans cables (no-op on client / no engine)
 void markDirty()
+static void NetEngine.markConfigDirty(Level level)      // config-only change (configChanged()): rebuild, keep cable scan
+void markConfigDirty()
+<T> T quietly(Supplier<T> check)                         // background checks: no ACL hit counting / deny log
 HostStatus status(NetHost host)                          // link, wireless, ip/prefix/gw/dns, source, usable, signal, ssid, apName, reason
 TraceResult trace(NetHost src, int dstIp, Proto proto)  // one way: ok, reason key, detail, hops, target
 TraceResult reach(NetHost src, int dstIp, Proto proto)  // there and back (reply skips the service check)

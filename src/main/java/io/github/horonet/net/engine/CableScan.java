@@ -62,7 +62,8 @@ final class CableScan {
                 }
             }
             cabled.put(d.key, faces);
-            if (d.kind.ports() == 1 && !d.wireless() && !faces.isEmpty()) {
+            // independent of the NIC mode (wired / wireless is config): Topology ignores the port of wireless hosts
+            if (d.kind.ports() == 1 && !faces.isEmpty()) {
                 s.nicFace.put(d.key, faces.get(0));
             }
         }

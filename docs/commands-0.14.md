@@ -16,7 +16,17 @@ An empty line returns only the prompt. Errors: `% Invalid input detected at '^' 
 ## 0. Access (handled by F before the CLI)
 
 If the player may not configure the device and it has a console password, every line is taken as the password:
-answer `Password OK` (unlocked for the session) or `% Bad passwords` with prompt `Password:`.
+answer `Password OK` (unlocked for the session) or `% Bad passwords` with prompt `Password:`. Three wrong
+passwords (per player and device) lock it for 30 s (`% Bad passwords - locked for 30 s`, then
+`% Too many bad passwords - locked for N s`; logged as `%SEC-4-LOGIN_FAILED`). `::` batch lines sent to a locked
+device (Desktop auto-refresh) are answered `% Device is locked` and never count as attempts. A device without an
+owner (placed before 0.14) is claimed by the first player who opens it or sends it a command.
+
+Batches (`::a; b; c`, used by GUIs): split at `;` outside `"double quotes"`; inside quotes `\"` and `\\` escape a
+quote / backslash (the same quoting as every command word). Each part runs in a fresh scratch session. Routers /
+switches start it in privileged mode for the owner; when an `enable secret` is set, other players start in user
+mode and have to send `enable` and the secret like on the console. Batches ending in `/raw` (Desktop refreshes)
+are background checks: they do not count ACL hits.
 
 ## 1. Router and switch (IOS-like)
 
@@ -115,12 +125,12 @@ Every one of these devices also understands: the **IP configuration** lines of �
 | device | commands |
 |---|---|
 | Access point / Wi-Fi repeater | `wifi ssid SSID`, `wifi security open`, `wifi security wpa2 KEY` (8..63 chars), `wifi channel 1\|6\|11`, `service radio on\|off`, `show wifi` (radio, range, interference, clients; repeater: uplink AP, signal, depth) |
-| DHCP server | `service dhcp on\|off`, `ip dhcp pool NAME` → `(dhcp-config)#`: `network IP MASK`, `default-router IP`, `dns-server IP`, `start IP`, `max-users N` (1..1024), `lease N` (minutes 1..1440), `exit`; `no ip dhcp pool NAME`; `show ip dhcp binding` (leases), `show ip dhcp pool`, `clear ip dhcp binding *\|IP` |
+| DHCP server | `service dhcp on\|off`, `ip dhcp pool NAME` → `(dhcp-config)#`: `network IP MASK` (without it the network is derived from `start` / `default-router` and the mask, else `% Pool has no network`; `show ip dhcp pool` warns about such pools), `default-router IP`, `dns-server IP`, `start IP`, `max-users N` (1..1024), `lease N` (minutes 1..1440), `exit`; `no ip dhcp pool NAME`; `show ip dhcp binding` (leases), `show ip dhcp pool`, `clear ip dhcp binding *\|IP` |
 | DNS server | `service dns on\|off`, `dns add DNSNAME IP`, `dns remove DNSNAME`, `show dns` (records) |
 | Sensors | `set radius N` (2..12), `set players-only on\|off` (motion), `set redstone on\|off`, `set sky on\|off` (light), `player add NAME`, `player remove NAME` (player detector), `show sensor` (value, raw, active) |
-| Relay | `on`, `off`, `toggle`, `pulse [TICKS]`, `set N` (0..15), `set pulse TICKS` (default length) |
-| Block activator | `use`, `on`, `off`, `pulse [TICKS]` |
-| Storage interface | `show storage` (block, slots, fill) |
+| Relay | `on`, `off`, `toggle`, `pulse [TICKS]`, `set N` (0..15), `set pulse TICKS` (default length); TICKS 1..1200 |
+| Block activator | `use`, `on`, `off`, `pulse [TICKS]`, `set pulse TICKS` (TICKS 1..1200); `on` / `off` / `pulse` only for blocks in the tag `horonet:activator_toggleable` (doors, trapdoors, fence gates, redstone lamp), others answer `% BLOCK not supported, use "use"` |
+| Storage interface | `show storage` (block, slots, fill, shared), `shared on\|off` (default off: only devices / tablets of the same owner may take items from it or list it; on: anyone the network lets through) |
 | Network terminal | `storage add IP\|DNSNAME`, `storage remove IP\|DNSNAME`, `show storage` (local + mapped, reachable or reason) |
 | Scenario controller | `service scenario on\|off`, `show scenario` (rules are edited in its own screen) |
 
@@ -130,3 +140,8 @@ Sent by the scenario controller (and by `control IP\|NAME COMMAND` from a PC / t
 CONTROL traffic (reach both ways, ACLs apply). The target runs the same line through its own command set,
 limited to: relay / activator lines of §3, `service dhcp|dns|radio|scenario on|off`, and on routers / switches
 `shutdown PORT` / `no shutdown PORT`.
+
+Ownership: relays, activators and sensors obey anyone the network (reach + ACLs) lets through. Every other kind
+(router, switch, access point, repeater, DHCP / DNS server, scenario controller, PC, terminal, storage interface)
+accepts CONTROL only when the sending host has the same owner (a tablet's owner is its player); otherwise
+`% Access denied: H belongs to OWNER (CONTROL of infrastructure needs the same owner)`.

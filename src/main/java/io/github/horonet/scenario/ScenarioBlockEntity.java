@@ -58,6 +58,7 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
     public static final String ST_FAILED = "horonet.scenario.status.failed";
     public static final String ST_NOT_STORAGE = "horonet.scenario.status.not_storage";
     public static final String ST_NO_TARGET = "horonet.scenario.status.no_target";
+    public static final String ST_NOT_SHARED = "horonet.scenario.status.not_shared";
 
     private final List<ScenarioData> scenarios = new ArrayList<>();
     /** "service scenario on|off": all rules. */
@@ -259,7 +260,8 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
                     return null;
                 }
                 boolean items = s.trigger == ScenarioData.T_BELOW || s.trigger == ScenarioData.T_ABOVE;
-                Telemetry.Reading r = Telemetry.read(sl, this, s.tTarget, items ? item(s.tItem) : null);
+                Telemetry.Reading r = NetEngine.quietly(sl,
+                        () -> Telemetry.read(sl, this, s.tTarget, items ? item(s.tItem) : null));
                 if (!r.ok()) {
                     status(s, ScenarioData.S_WHEN, r.reason(), r.detail());
                     return null;
@@ -409,6 +411,10 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
         }
         if (!(f.host().device() instanceof StorageInterfaceBlockEntity si)) {
             status(s, ScenarioData.S_DO, ST_NOT_STORAGE, target);
+            return null;
+        }
+        if (!si.usableBy(owner())) {
+            status(s, ScenarioData.S_DO, ST_NOT_SHARED, si.hostname());
             return null;
         }
         IItemHandler h = si.inventory();

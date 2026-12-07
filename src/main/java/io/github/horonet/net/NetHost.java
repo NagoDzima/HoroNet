@@ -34,6 +34,13 @@ public interface NetHost {
         return null;
     }
 
+    /** The player who owns the device (a tablet: its player), or null for an ownerless (pre-0.14) block. */
+    @Nullable
+    default java.util.UUID ownerId() {
+        NetDeviceBlockEntity be = device();
+        return be == null ? null : be.owner();
+    }
+
     /** Does the device answer this protocol right now (kind + service switches)? */
     default boolean serviceUp(Proto proto) {
         return kind().accepts(proto);

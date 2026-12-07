@@ -43,14 +43,37 @@ public final class Control {
         return result == null || result.startsWith("%");
     }
 
-    /** Resolves target from {@code from}, checks CONTROL both ways (ACLs apply) and runs the command there. */
+    /**
+     * Resolves target from {@code from}, checks CONTROL both ways (ACLs apply) and runs the command there.
+     * Infrastructure (everything but relays, activators and sensors) obeys only devices of its own owner.
+     */
     public static Sent send(ServerLevel level, NetHost from, String target, String cmd) {
         Remote.Found f = Remote.find(level, from, target, Proto.CONTROL);
         if (!f.ok()) {
             return new Sent(false, "", f.reason(), f.detail());
         }
+        if (!mayControl(from, f.host())) {
+            NetDeviceBlockEntity be = f.host().device();
+            String who = be == null || be.ownerName().isEmpty() ? "another player" : be.ownerName();
+            return new Sent(false, "% Access denied: " + f.host().hostname() + " belongs to " + who
+                    + " (CONTROL of infrastructure needs the same owner)", "", "");
+        }
         String out = apply(level, f.host(), cmd, from.hostname());
         return new Sent(!failed(out), out, "", "");
+    }
+
+    /**
+     * Ownership rule of CONTROL: relays, activators and sensors are governed by reachability / ACLs only; every
+     * other kind (routers, switches, radios, servers, scenario controllers, PCs, terminals, storage interfaces)
+     * accepts CONTROL only from a device of the same owner (a tablet's owner is its player).
+     */
+    public static boolean mayControl(NetHost from, NetHost target) {
+        Kind k = target.kind();
+        if (k.isActuator() || k.isSensor()) {
+            return true;
+        }
+        java.util.UUID a = from.ownerId();
+        return a != null && a.equals(target.ownerId());
     }
 
     /** Runs one CONTROL line on the target (no reach check). */

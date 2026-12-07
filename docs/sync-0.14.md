@@ -55,7 +55,7 @@ Iface tag: `ip` int, `prefix` int, `shutdown` bool, `dot1q` int (subs), `desc` s
 
 `cfg.terminal`: `mapped` list of strings (IP or DNS name).
 
-`cfg.actuator`: `level` int 0..15, `pulse` int ticks.
+`cfg.actuator`: `level` int 0..15, `pulse` int ticks (1..1200).
 
 ## `st` (live status)
 
@@ -85,5 +85,6 @@ Iface tag: `ip` int, `prefix` int, `shutdown` bool, `dot1q` int (subs), `desc` s
 
 - Sensors: `sensor` {`value` int 0..15, `raw` int, `active` bool} (filled by package S).
 - Relay / activator: `actuator` {`output` int 0..15}.
-- Storage interface: `storage` {`present` bool, `block` string id of the faced block, `slots` int, `fill` int 0..15}.
+- Storage interface: `storage` {`present` bool, `shared` bool, `block` string id of the faced block, `slots` int,
+  `fill` int 0..15}. `shared` is saved in the block entity's `hn.extra.shared`.
 - Package S may add keys inside these compounds; it must not rename the existing ones.

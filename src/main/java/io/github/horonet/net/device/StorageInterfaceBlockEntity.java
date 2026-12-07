@@ -27,6 +27,9 @@ import net.neoforged.neoforge.items.IItemHandler;
  * handler is offered as STORAGE and its fill level as TELEMETRY / comparator output.
  */
 public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
+    /** May other players' devices (tablets, terminals, scenario controllers) use this storage? Default no. */
+    private boolean shared;
+
     public StorageInterfaceBlockEntity(BlockPos pos, BlockState state) {
         super(HoroRegistry.STORAGE_INTERFACE_BE.get(), pos, state);
     }
@@ -38,6 +41,23 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
 
     public BlockPos inventoryPos() {
         return worldPosition.relative(facing());
+    }
+
+    public boolean shared() {
+        return shared;
+    }
+
+    public void setShared(boolean on) {
+        shared = on;
+        setChanged();
+    }
+
+    /**
+     * May a device / player owned by {@code who} take items from (or see) this storage? The same owner, anyone when
+     * the storage is shared, and anyone for an ownerless (pre-0.14) interface.
+     */
+    public boolean usableBy(@Nullable java.util.UUID who) {
+        return shared || owner() == null || owner().equals(who);
     }
 
     /** The faced block's item handler, or null (nothing there, not loaded, client side). */
@@ -121,6 +141,7 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
             out.add("No inventory in front - nothing is shared");
             return out;
         }
+        out.add("Shared with other players: " + (shared ? "yes" : "no (owner only; shared on)"));
         out.add("Slots " + h.getSlots() + ", items " + count(null) + ", fill " + comparator() + "/15");
         for (Map.Entry<ResourceLocation, Long> e : counts(10)) {
             out.add(String.format("  %6d  %s", e.getValue(), e.getKey()));
@@ -133,6 +154,7 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
         CompoundTag s = new CompoundTag();
         IItemHandler h = inventory();
         s.putBoolean("present", h != null);
+        s.putBoolean("shared", shared);
         s.putString("block", level == null || !level.isLoaded(inventoryPos()) ? ""
                 : BuiltInRegistries.BLOCK.getKey(level.getBlockState(inventoryPos()).getBlock()).toString());
         s.putInt("slots", h == null ? 0 : h.getSlots());
@@ -147,5 +169,15 @@ public class StorageInterfaceBlockEntity extends NetDeviceBlockEntity {
         }
         s.put("top", top);
         tag.put("storage", s);
+    }
+
+    @Override
+    protected void saveExtra(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        tag.putBoolean("shared", shared);
+    }
+
+    @Override
+    protected void loadExtra(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        shared = tag.getBoolean("shared");
     }
 }

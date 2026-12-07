@@ -63,6 +63,9 @@ public final class NetPull {
                     || !(level.getBlockEntity(e.getKey()) instanceof StorageInterfaceBlockEntity si)) {
                 continue;
             }
+            if (!si.usableBy(player.getUUID())) {
+                continue; // another player's storage that is not shared
+            }
             IItemHandler h = si.inventory();
             if (h != null && engine.reach(tablet, si, Proto.STORAGE)) {
                 out.add(h);
@@ -74,7 +77,8 @@ public final class NetPull {
 
     /** Sends the player what the reachable storages hold (one entry per item). Returns the new hash. */
     public static int sendSummary(ServerPlayer player, int lastHash) {
-        List<IItemHandler> sources = sources(player, new ArrayList<>());
+        List<IItemHandler> sources = NetEngine.quietly((ServerLevel) player.level(),
+                () -> sources(player, new ArrayList<>()));
         if (sources.isEmpty()) {
             if (lastHash != 0) {
                 PacketDistributor.sendToPlayer(player, NetworkItemsPayload.empty());

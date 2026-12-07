@@ -54,14 +54,19 @@ public class TerminalBlockEntity extends NetDeviceBlockEntity {
      * {@code terminalMaxDevices}. Server only.
      */
     public List<Storage> storages() {
-        List<Storage> out = new ArrayList<>();
         if (!(level instanceof ServerLevel sl)) {
-            return out;
+            return new ArrayList<>();
         }
+        return NetEngine.quietly(sl, () -> storages(sl));
+    }
+
+    private List<Storage> storages(ServerLevel sl) {
+        List<Storage> out = new ArrayList<>();
         NetEngine engine = NetEngine.of(sl);
         int max = Config.SERVER.terminalMaxDevices.get();
         for (NetHost h : engine.discover(this, Proto.STORAGE, Set.of(Kind.STORAGE_INTERFACE))) {
-            if (out.size() < max && h.device() instanceof StorageInterfaceBlockEntity si && !contains(out, si)) {
+            if (out.size() < max && h.device() instanceof StorageInterfaceBlockEntity si && si.usableBy(owner())
+                    && !contains(out, si)) {
                 out.add(new Storage(si, si.hostname(), false));
             }
         }
@@ -71,7 +76,8 @@ public class TerminalBlockEntity extends NetDeviceBlockEntity {
                     break;
                 }
                 Remote.Found f = Remote.find(sl, this, target, Proto.STORAGE);
-                if (f.ok() && f.host().device() instanceof StorageInterfaceBlockEntity si && !contains(out, si)) {
+                if (f.ok() && f.host().device() instanceof StorageInterfaceBlockEntity si && si.usableBy(owner())
+                        && !contains(out, si)) {
                     out.add(new Storage(si, target, true));
                 }
             }
@@ -103,7 +109,7 @@ public class TerminalBlockEntity extends NetDeviceBlockEntity {
         out.add("Local (this broadcast domain):");
         int n = 0;
         for (NetHost h : engine.discover(this, Proto.STORAGE, Set.of(Kind.STORAGE_INTERFACE))) {
-            if (h.device() instanceof StorageInterfaceBlockEntity si) {
+            if (h.device() instanceof StorageInterfaceBlockEntity si && si.usableBy(owner())) {
                 HostStatus hs = engine.status(si);
                 out.add(String.format("  %-24s %-15s fill %2d/15", si.hostname(), hs.ip() == 0 ? "-" : Ip.format(hs.ip()),
                         si.comparator()));
@@ -122,6 +128,8 @@ public class TerminalBlockEntity extends NetDeviceBlockEntity {
                 String state;
                 if (!f.ok()) {
                     state = "unreachable: " + f.shortReason();
+                } else if (f.host().device() instanceof StorageInterfaceBlockEntity si && !si.usableBy(owner())) {
+                    state = "not shared by its owner (" + si.ownerName() + ")";
                 } else if (f.host().device() instanceof StorageInterfaceBlockEntity si) {
                     state = "ok " + Ip.format(f.ip()) + " " + si.hostname() + " fill " + si.comparator() + "/15";
                 } else {

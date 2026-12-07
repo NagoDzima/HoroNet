@@ -75,6 +75,8 @@ public final class NetEngine {
     private final Map<String, String> lastAssoc = new HashMap<>();
     private Set<String> lastWarnings = new HashSet<>();
     private final Map<String, Long> denyLogged = new HashMap<>();
+    /** > 0 while background checks run: traces then neither count ACL hits nor log denies. */
+    private int quiet;
 
     private NetEngine(ServerLevel level) {
         this.level = level;
@@ -97,9 +99,43 @@ public final class NetEngine {
         }
     }
 
+    /** Physical change (cable / device block placed or broken, block entity loaded or unloaded): rescan cables. */
     public void markDirty() {
         dirty = true;
         physDirty = true;
+    }
+
+    /** Configuration-only change (CLI / GUI): rebuild the logical topology, keep the last cable scan. */
+    public void markConfigDirty() {
+        dirty = true;
+    }
+
+    /** As {@link #markConfigDirty()} for the engine of this level (no-op on the client / without an engine). */
+    public static void markConfigDirty(Level level) {
+        if (level instanceof ServerLevel sl) {
+            NetEngine e = ENGINES.get(sl);
+            if (e != null) {
+                e.markConfigDirty();
+            }
+        }
+    }
+
+    /**
+     * Runs a background check (periodic summaries, polling, screen refresh): traces inside still learn ARP but do
+     * not count ACL hits or write ACL deny log lines. Only explicit traffic counts.
+     */
+    public <T> T quietly(java.util.function.Supplier<T> check) {
+        quiet++;
+        try {
+            return check.get();
+        } finally {
+            quiet--;
+        }
+    }
+
+    /** {@link #quietly(java.util.function.Supplier)} on the engine of this level. */
+    public static <T> T quietly(ServerLevel level, java.util.function.Supplier<T> check) {
+        return of(level).quietly(check);
     }
 
     public ServerLevel level() {
@@ -224,7 +260,13 @@ public final class NetEngine {
     }
 
     private Topology.Sink sink() {
+        boolean counting = quiet == 0;
         return new Topology.Sink() {
+            @Override
+            public boolean counts() {
+                return counting;
+            }
+
             @Override
             public void arp(Dev on, String iface, int ip, long mac) {
                 Map<Integer, ArpEntry> table = arpTables.computeIfAbsent(on.key, k -> new LinkedHashMap<>());
@@ -237,11 +279,16 @@ public final class NetEngine {
 
             @Override
             public void aclHit(Dev router) {
-                router.host.dataChanged();
+                if (counting) {
+                    router.host.dataChanged();
+                }
             }
 
             @Override
             public void aclDeny(Dev router, String acl, String iface, boolean in, Proto proto, int src, int dst) {
+                if (!counting) {
+                    return;
+                }
                 String k = router.key + "|" + acl + "|" + iface + "|" + in;
                 long now = level.getGameTime();
                 Long last = denyLogged.get(k);
@@ -600,7 +647,7 @@ public final class NetEngine {
             pt.putString("peerPort", pd == null ? "" : pd.portName(peer.port()));
             pt.putInt("len", phys.length.getOrDefault(r, 0));
             if (d.kind.ports() == 1) {
-                pt.putString("face", phys.nicFace.containsKey(d.key) ? phys.nicFace.get(d.key).getName() : "");
+                pt.putString("face", !d.wireless() && phys.nicFace.containsKey(d.key) ? phys.nicFace.get(d.key).getName() : "");
             } else {
                 pt.putString("face", net.minecraft.core.Direction.values()[p].getName());
             }

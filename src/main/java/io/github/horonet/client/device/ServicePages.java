@@ -146,7 +146,8 @@ final class ServicePages {
         int sel = Math.min(s.sel("pool", pools.isEmpty() ? -1 : 0), pools.size() - 1);
         List<String[]> rows = new ArrayList<>();
         for (CompoundTag pool : pools) {
-            rows.add(new String[] {pool.getString("name"), Ip.cidr(pool.getInt("net"), pool.getInt("prefix")),
+            rows.add(new String[] {pool.getString("name"), pool.getInt("net") == 0 ? tr("dhcp.no_network_short").getString()
+                    : Ip.cidr(pool.getInt("net"), pool.getInt("prefix")),
                     ip(pool.getInt("router")), ip(pool.getInt("dns")), ip(pool.getInt("start")),
                     String.valueOf(pool.getInt("max"))});
         }
@@ -164,6 +165,9 @@ final class ServicePages {
             p.button(CW - 90, y - 2, 90, tr("dhcp.new_btn"), () -> s.select("pool", -1));
         }
         y += 13;
+        if (sel >= 0 && e.getInt("net") == 0) {
+            y += p.text(0, y, CW, tr("dhcp.no_network"), Ui.BAD) + 3;
+        }
         String id = "pool." + sel + ".";
         int x2 = 204;
         int fx2 = x2 + 90;

@@ -36,11 +36,16 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
  *   <li>Relay: redstone 0..15 on all faces = max(steady level, 15 while a pulse runs).</li>
  *   <li>Activator: {@code use} right-clicks the faced block with an empty hand as a fake player that carries the
  *   owner's UUID / name (so protection mods see the owner); {@code on} / {@code off} set OPEN / POWERED / LIT of
- *   the faced block directly; {@code pulse} = on, then off after the ticks.</li>
+ *   the faced block directly (only blocks tagged {@code horonet:activator_toggleable}); {@code pulse} = on, then off after the ticks.</li>
  * </ul>
  * Commands come from {@link Control} (network) or the CLI ({@link #control}).
  */
 public class ActuatorBlockEntity extends NetDeviceBlockEntity {
+    private static final int MAX_PULSE = io.github.horonet.net.config.ActuatorConfig.MAX_PULSE;
+    /** Blocks the activator may switch with on / off / pulse (doors, trapdoors, fence gates, redstone lamp). */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> TOGGLEABLE =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("horonet", "activator_toggleable"));
     private static final UUID FALLBACK = UUID.fromString("6f0b3c2a-4f5e-4c39-9a51-686f726f6e65");
     private static final BooleanProperty[] SWITCHES = {
             BlockStateProperties.OPEN, BlockStateProperties.POWERED, BlockStateProperties.LIT};
@@ -108,9 +113,9 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
             }
             case "toggle" -> setLevel(actuator.level > 0 ? 0 : 15);
             case "pulse" -> {
-                Integer t = w.length > 1 ? number(w[1], 1, 200) : Integer.valueOf(actuator.pulseTicks);
+                Integer t = w.length > 1 ? number(w[1], 1, MAX_PULSE) : Integer.valueOf(actuator.pulseTicks);
                 if (t == null) {
-                    return "% Invalid input: pulse 1..200 ticks";
+                    return "% Invalid input: pulse 1..1200 ticks";
                 }
                 pulseLeft = t;
                 setChanged();
@@ -119,9 +124,9 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
             }
             case "set" -> {
                 if (w.length > 2 && w[1].equals("pulse")) {
-                    Integer t = number(w[2], 1, 200);
+                    Integer t = number(w[2], 1, MAX_PULSE);
                     if (t == null) {
-                        return "% Invalid input: set pulse 1..200";
+                        return "% Invalid input: set pulse 1..1200";
                     }
                     actuator.pulseTicks = t;
                     setChanged();
@@ -156,9 +161,9 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
                 return setFaced(sl, w[0].equals("on"));
             }
             case "pulse" -> {
-                Integer t = w.length > 1 ? number(w[1], 1, 200) : Integer.valueOf(actuator.pulseTicks);
+                Integer t = w.length > 1 ? number(w[1], 1, MAX_PULSE) : Integer.valueOf(actuator.pulseTicks);
                 if (t == null) {
-                    return "% Invalid input: pulse 1..200 ticks";
+                    return "% Invalid input: pulse 1..1200 ticks";
                 }
                 String r = setFaced(sl, true);
                 if (!Control.failed(r)) {
@@ -170,9 +175,9 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
             }
             case "set" -> {
                 if (w.length > 2 && w[1].equals("pulse")) {
-                    Integer t = number(w[2], 1, 200);
+                    Integer t = number(w[2], 1, MAX_PULSE);
                     if (t == null) {
-                        return "% Invalid input: set pulse 1..200";
+                        return "% Invalid input: set pulse 1..1200";
                     }
                     actuator.pulseTicks = t;
                     setChanged();
@@ -264,6 +269,9 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
             return "% The block in front is not loaded";
         }
         BlockState st = sl.getBlockState(t);
+        if (!st.is(TOGGLEABLE)) {
+            return "% " + blockName(st) + " not supported, use \"use\"";
+        }
         for (BooleanProperty p : SWITCHES) {
             if (!st.hasProperty(p)) {
                 continue;
@@ -308,7 +316,7 @@ public class ActuatorBlockEntity extends NetDeviceBlockEntity {
 
     @Override
     protected void loadExtra(CompoundTag tag, HolderLookup.Provider registries) {
-        pulseLeft = Math.max(0, Math.min(200, tag.getInt("pulse")));
+        pulseLeft = Math.max(0, Math.min(MAX_PULSE, tag.getInt("pulse")));
         uses = Math.max(0, tag.getInt("uses"));
     }
 

@@ -350,7 +350,7 @@ public class DesktopScreen extends Screen {
                 messageBad = true;
                 return;
             }
-            send("::netsh wlan connect \"" + ssid + "\"" + (key.isEmpty() ? "" : " \"" + key + "\""),
+            send("::netsh wlan connect " + quote(ssid) + (key.isEmpty() ? "" : " " + quote(key)),
                     report("horonet.desktop.wifi.connected"));
         }).bounds(x, y + 52, bw / 2 - 2, 16).build());
         addRenderableWidget(Button.builder(Component.translatable("horonet.desktop.wifi.disconnect"), b -> {
@@ -367,13 +367,22 @@ public class DesktopScreen extends Screen {
         }
     }
 
+    /**
+     * A free-text value as one quoted CLI word: the batch splitter keeps ';' inside quotes, and a backslash escapes
+     * quotes / backslashes, so SSIDs and keys arrive unchanged.
+     */
+    private static String quote(String v) {
+        return "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
     private void refreshNetworks() {
         networksLoaded = false;
         send("::netsh wlan show networks /raw", p -> {
             networks.clear();
             for (String l : p.lines()) {
-                if (l.startsWith("NET|")) {
-                    networks.add(l.split("\\|", -1));
+                String[] f = l.split("\\|", -1);
+                if (f[0].equals("NET") && f.length >= 6) {
+                    networks.add(f);
                 }
             }
             networksLoaded = true;

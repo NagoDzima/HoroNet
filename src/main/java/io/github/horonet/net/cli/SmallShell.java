@@ -111,18 +111,21 @@ final class SmallShell extends Shell {
             t.add("show sensor", (c, a) -> showSensor(c));
         }
         if (k == Kind.RELAY) {
-            for (String s : new String[] {"on", "off", "toggle", "pulse", "pulse <1-200>#Ticks", "set <0-15>#Output_level",
-                    "set pulse <1-200>#Default_pulse_length_in_ticks"}) {
+            for (String s : new String[] {"on", "off", "toggle", "pulse", "pulse <1-1200>#Ticks", "set <0-15>#Output_level",
+                    "set pulse <1-1200>#Default_pulse_length_in_ticks"}) {
                 t.add(s, SmallShell::actuator);
             }
         }
         if (k == Kind.ACTIVATOR) {
-            for (String s : new String[] {"use", "on", "off", "pulse", "pulse <1-200>#Ticks"}) {
+            for (String s : new String[] {"use", "on", "off", "pulse", "pulse <1-1200>#Ticks",
+                    "set pulse <1-1200>#Default_pulse_length_in_ticks"}) {
                 t.add(s, SmallShell::actuator);
             }
         }
         if (k == Kind.STORAGE_INTERFACE) {
             t.add("show storage", (c, a) -> c.p(Hooks.showStorage(c.be())));
+            t.add("shared on", (c, a) -> shared(c, true));
+            t.add("shared off", (c, a) -> shared(c, false));
         }
         if (k == Kind.TERMINAL) {
             t.add("storage add TARGET", (c, a) -> mapped(c, a.get(2), true));
@@ -192,6 +195,15 @@ final class SmallShell extends Shell {
 
     private static void actuator(Ctx c, Cmd.Args a) {
         c.p(Hooks.apply(c.level(), c.host, String.join(" ", a.w)));
+    }
+
+    private static void shared(Ctx c, boolean on) {
+        if (!(c.be() instanceof io.github.horonet.net.device.StorageInterfaceBlockEntity si)) {
+            c.p("% not available");
+            return;
+        }
+        si.setShared(on);
+        c.log("%SYS-5-CONFIG_I: storage sharing " + (on ? "on" : "off") + " from " + c.origin());
     }
 
     private static void mapped(Ctx c, String target, boolean add) {
@@ -354,6 +366,17 @@ final class SmallShell extends Shell {
                 return;
             }
         }
+        if (p.network == 0) {
+            // no "network" yet: derive it from the start address or the default router and the pool mask
+            int from = p.start != 0 ? p.start : p.router;
+            if (from != 0 && Ip.isHostAddress(from, p.prefix)) {
+                p.network = Ip.network(from, p.prefix);
+                c.p("% Note: pool network set to " + Ip.cidr(p.network, p.prefix)
+                        + " (change with: network A.B.C.D MASK)");
+            } else {
+                c.p("% Pool has no network - set it with: network A.B.C.D MASK");
+            }
+        }
         c.changed();
     }
 
@@ -382,6 +405,9 @@ final class SmallShell extends Shell {
             }
             c.blank();
             c.p("Pool " + p.name + " :");
+            if (p.network == 0) {
+                c.p(" % Pool has no network - it hands out nothing (network A.B.C.D MASK)");
+            }
             c.p(" Network                    : " + (p.network == 0 ? "not set" : Ip.format(p.network) + " " + Fmt.mask(p.prefix)));
             c.p(" Default router             : " + Fmt.ipOr(p.router, "not set"));
             c.p(" DNS server                 : " + Fmt.ipOr(p.dns, "not set"));
