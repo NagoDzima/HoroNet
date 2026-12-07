@@ -103,10 +103,7 @@ public final class DeviceScreens {
      * device window and asks the player to use the controller directly.
      */
     public static void openScenarioRules(BlockPos pos) {
-        Minecraft mc = Minecraft.getInstance();
-        mc.setScreen(null);
-        if (mc.player != null) {
-            mc.player.displayClientMessage(DeviceScreen.tr("scenario.rules_hint"), true);
-        }
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                new io.github.horonet.network.DeviceCommandPayload(pos, false, io.github.horonet.net.DeviceUi.OPEN_RULES));
     }
 }

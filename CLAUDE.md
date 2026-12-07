@@ -237,3 +237,14 @@
   MouseTweaks/clientsort, якщо вони є.
 - Причина невдалого pull — `NetPull.explain` в action bar. Корінь «не додається DNS»: три пакети підряд і flood guard.
 - Старі світи мігрують: пристрої → DHCP, routerIp = 1, якщо була підмережа. 0.13.0 у грі ще НЕ перевірена.
+
+## Стан на 0.14.0 (2026-12-07) — справжня мережа
+- Дизайн-контракт: `docs/network-0.14.md`; команди: `docs/commands-0.14.md`; NBT синхронізації: `docs/sync-0.14.md`.
+  Протокол `registrar("12")`. Пакет `lan/` видалено; нове — `net/` (модель, `config/`, `engine/` NetEngine,
+  `cli/` інтерпретатори IOS/Windows, `device/` датчики/актуатори/сховище/Control/Remote/Telemetry).
+- Усі зміни конфігурації йдуть командними рядками (`DeviceCommandPayload` → `Cli.exec`), GUI (`client/device/`,
+  черга `Commander`) і Desktop ПК/планшета (`client/desktop/`) лише шлють команди; `::a; b` — пакет у scratch-сесії;
+  `::open-rules` відкриває правила сценаріїв (`DeviceUi.OPEN_RULES`). `net/cli/Hooks` — місток CLI → `net/device`.
+- Текстури/моделі генеруються `tools/textures/gen_textures.py` і `gen_assets.py`. Lang-фрагменти пакетів у `lang-src/`
+  злиті в справжні lang-файли (джерело правди — тепер lang-файли).
+- 0.14.0 у грі ще НЕ перевірена. 0.13.0 не запушено.

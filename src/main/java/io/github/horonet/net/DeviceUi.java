@@ -29,6 +29,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 @EventBusSubscriber(modid = HoroNet.MODID)
 public final class DeviceUi {
+    /** Sent by the scenario controller's device window to open its rules screen. */
+    public static final String OPEN_RULES = "::open-rules";
     /** At most this many command lines per player per second. */
     public static final int MAX_LINES_PER_SECOND = 20;
     private static final Map<UUID, long[]> FLOOD = new HashMap<>();
@@ -126,6 +128,10 @@ public final class DeviceUi {
             } else {
                 reply(player, p, "Password:", List.of("% Bad passwords"));
             }
+            return;
+        }
+        if (OPEN_RULES.equals(line) && be instanceof io.github.horonet.scenario.ScenarioBlockEntity) {
+            io.github.horonet.scenario.ScenarioActions.open(player, be.getBlockPos());
             return;
         }
         CliResult r = Cli.exec(player, be, line);
