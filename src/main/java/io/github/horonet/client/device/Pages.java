@@ -60,6 +60,7 @@ final class Pages {
                 }
             }
         }
+        MePages.tabs(s, t);
         t.add(new DeviceScreen.Tab("cli", Pages::cli));
         t.add(new DeviceScreen.Tab("log", Pages::log));
     }

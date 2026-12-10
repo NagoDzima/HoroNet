@@ -43,6 +43,10 @@ public final class Telemetry {
             }
             return new Reading(true, si.comparator(), n, true, si, "", "");
         }
+        if (f.host().device() instanceof io.github.horonet.me.MeControllerBlockEntity me) {
+            // ME stock: value = how full the cells are (0..15), raw = stock of the item (or all items)
+            return new Reading(true, me.fillLevel(), me.stock(item), true, me, "", "");
+        }
         return Reading.fail(NOT_A_SENSOR, f.host().hostname());
     }
 }

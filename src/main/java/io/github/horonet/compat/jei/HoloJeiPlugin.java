@@ -41,6 +41,18 @@ public class HoloJeiPlugin implements IModPlugin {
         add(registration, FurnaceMenu.class, MenuType.FURNACE, RecipeTypes.SMELTING, 0, 1, 3, 36);
         add(registration, SmokerMenu.class, MenuType.SMOKER, RecipeTypes.SMOKING, 0, 1, 3, 36);
         add(registration, BlastFurnaceMenu.class, MenuType.BLAST_FURNACE, RecipeTypes.BLASTING, 0, 1, 3, 36);
+        registration.addRecipeTransferHandler(new MeTransferHandler(registration.getTransferHelper()), RecipeTypes.CRAFTING);
+    }
+
+    /** ME terminal search sync: the terminal pushes its search text into JEI's filter. */
+    @Override
+    public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime runtime) {
+        io.github.horonet.client.me.MeClient.jeiSearch = text -> runtime.getIngredientFilter().setFilterText(text);
+    }
+
+    @Override
+    public void onRuntimeUnavailable() {
+        io.github.horonet.client.me.MeClient.jeiSearch = null;
     }
 
     private static <C extends AbstractContainerMenu, R> void add(IRecipeTransferRegistration registration,

@@ -77,6 +77,8 @@ public final class Config {
         public final ModConfigSpec.IntValue maxDevicesPerLevel;
         public final ModConfigSpec.IntValue terminalMaxDevices;
         public final ModConfigSpec.DoubleValue openRange;
+        public final ModConfigSpec.IntValue meBusInterval;
+        public final ModConfigSpec.IntValue meBusItems;
 
         Server(ModConfigSpec.Builder b) {
             b.push("sharing");
@@ -116,6 +118,12 @@ public final class Config {
                     .defineInRange("terminalMaxDevices", 16, 1, 64);
             openRange = b.comment("A device screen can be used (and a terminal opened with E) from this far away (blocks).")
                     .defineInRange("openRange", 32.0, 4.0, 128.0);
+            b.pop();
+            b.push("me");
+            meBusInterval = b.comment("ME import / export buses work once every this many ticks.")
+                    .defineInRange("busInterval", 20, 5, 200);
+            meBusItems = b.comment("Default number of items an ME bus moves per operation (changeable per bus up to 64).")
+                    .defineInRange("busItems", 8, 1, 64);
             b.pop();
         }
     }

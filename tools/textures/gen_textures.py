@@ -528,6 +528,160 @@ def cable_item():
     c.save(os.path.join(ITEM, "cable.png"))
 
 
+# ---------------------------------------------------------------------------------------------------- ME storage (0.15)
+
+ME = hexc("3fc8d0")      # ME teal label / glow
+ME_D = hexc("1f5a60")
+ME_HI = hexc("b8fbff")
+
+
+def me_top():
+    c = Canvas()
+    top_plate(c, ME)
+    c.save(os.path.join(BLOCK, "me_top.png"))
+
+
+def me_controller():
+    # pulsing crystal core on every side
+    n = 8
+    side = Canvas(n)
+    for f in range(n):
+        side.at(f)
+        frame(side, ME)
+        recess(side, 3, 3, 12, 12)
+        glow = [ME_D, ME, ME_HI, ME, ME_D, ME_D, ME, ME_D][f]
+        side.rect(6, 4, 9, 11, ME_D)
+        side.rect(5, 5, 10, 10, ME_D)
+        side.rect(6, 5, 9, 10, glow)
+        side.rect(7, 6, 8, 9, ME_HI if glow != ME_D else ME)
+        side.px(4, 4, G)
+        side.px(11, 11, G)
+    side.save(os.path.join(BLOCK, "me_controller_side.png"), frametime=5, interpolate=True)
+    top = Canvas()
+    frame(top, ME)
+    recess(top, 2, 2, 13, 13)
+    for x in (4, 7, 10):
+        port(top, x, 6)
+    top.save(os.path.join(BLOCK, "me_controller_top.png"))
+
+
+def me_drive():
+    # 2 x 5 bays: x 2..7 and 9..14, rows of 2 px starting at y = 2 + 3r (the renderer adds the LEDs at x 6 / 13)
+    front = Canvas()
+    frame(front, ME, screws=False)
+    front.rect(1, 1, 14, 14, D)
+    for r in range(5):
+        y = 2 + 3 * r
+        for x0 in (2, 9):
+            front.rect(x0, y, x0 + 5, y + 1, K)
+            front.rect(x0, y + 1, x0 + 5, y + 1, P)
+            front.px(x0 + 4, y, hexc("2a2a2a"))
+    front.save(os.path.join(BLOCK, "me_drive_front.png"))
+    side = Canvas()
+    frame(side, ME)
+    for y in (3, 6, 9, 12):
+        side.rect(2, y, 13, y, D)
+    side.save(os.path.join(BLOCK, "me_drive_side.png"))
+    back = Canvas()
+    frame(back, ME)
+    recess(back, 3, 4, 12, 10)
+    port(back, 4, 6)
+    port(back, 9, 6)
+    back.save(os.path.join(BLOCK, "me_drive_back.png"))
+
+
+def me_terminal(name, crafting):
+    n = 6
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        frame(c, ME)
+        recess(c, 2, 2, 13, 11, SCREEN)
+        # item grid on the screen, one cell blinking
+        for gy in range(3):
+            for gx in range(4):
+                col = ME if (gx + gy * 4) % 5 != f % 5 else ME_HI
+                c.px(4 + gx * 2, 4 + gy * 2, col)
+        if crafting:
+            c.rect(3, 13, 5, 13, G)
+            c.rect(7, 12, 9, 14, hexc("8a6a3a"))
+            c.px(8, 13, hexc("c8a060"))
+        else:
+            c.rect(6, 13, 9, 13, D)
+    c.save(os.path.join(BLOCK, name + "_side.png"), frametime=8)
+
+
+def me_bus(name, arrow_in):
+    front = Canvas()
+    frame(front, ME)
+    recess(front, 3, 3, 12, 12)
+    front.rect(5, 5, 10, 10, ME_D)
+    # an arrow: in = pointing into the block (dot in a ring), out = ring with a cross of light
+    if arrow_in:
+        front.rect(7, 7, 8, 8, ME_HI)
+        for (x, y) in ((6, 5), (9, 5), (5, 6), (10, 6), (5, 9), (10, 9), (6, 10), (9, 10)):
+            front.px(x, y, ME)
+    else:
+        front.rect(7, 5, 8, 10, ME)
+        front.rect(5, 7, 10, 8, ME)
+        front.rect(7, 7, 8, 8, ME_HI)
+    front.save(os.path.join(BLOCK, name + "_front.png"))
+    side = Canvas()
+    frame(side, ME)
+    recess(side, 2, 5, 13, 10)
+    for x in range(3, 13, 3):
+        side.rect(x, 7, x + 1, 8, ME if arrow_in else AMBER)
+    side.save(os.path.join(BLOCK, name + "_side.png"))
+    back = Canvas()
+    frame(back, ME)
+    recess(back, 3, 4, 12, 10)
+    port(back, 6, 6)
+    back.save(os.path.join(BLOCK, name + "_back.png"))
+
+
+CELL_COLORS = {"1k": hexc("e8e8e8"), "4k": hexc("c86ad8"), "16k": hexc("6ad8e8"), "64k": hexc("e8c86a")}
+
+
+def me_items():
+    for tier, col in CELL_COLORS.items():
+        # storage component: a small chip with the tier colour
+        c = Canvas(fill=CLEAR)
+        c.rect(4, 4, 11, 11, hexc("2f6a3a"))
+        c.rect(5, 5, 10, 10, hexc("1d3a22"))
+        c.rect(6, 6, 9, 9, col)
+        c.px(6, 6, W)
+        for k in (5, 7, 9):
+            c.px(k, 3, G)
+            c.px(k, 12, G)
+            c.px(3, k, G)
+            c.px(12, k, G)
+        c.save(os.path.join(ITEM, "storage_component_" + tier + ".png"))
+        # storage cell: a cartridge with a window and the tier stripe
+        c = Canvas(fill=CLEAR)
+        c.rect(3, 2, 12, 13, M)
+        c.rect(3, 2, 12, 2, L)
+        c.rect(3, 2, 3, 13, L)
+        c.rect(4, 13, 12, 13, K)
+        c.rect(12, 3, 12, 13, K)
+        c.rect(5, 4, 10, 8, SCREEN)
+        c.rect(6, 5, 9, 7, col)
+        c.px(6, 5, W)
+        c.rect(5, 10, 10, 11, col)
+        c.rect(6, 14, 9, 14, G)
+        c.save(os.path.join(ITEM, "storage_cell_" + tier + ".png"))
+
+
+def me_all():
+    me_top()
+    me_controller()
+    me_drive()
+    me_terminal("me_terminal", False)
+    me_terminal("me_crafting_terminal", True)
+    me_bus("me_import_bus", True)
+    me_bus("me_export_bus", False)
+    me_items()
+
+
 if __name__ == "__main__":
     os.makedirs(BLOCK, exist_ok=True)
     os.makedirs(ITEM, exist_ok=True)
@@ -541,4 +695,5 @@ if __name__ == "__main__":
     cable()
     tablet()
     cable_item()
+    me_all()
     print("textures written to", TEX)

@@ -134,6 +134,19 @@ Every one of these devices also understands: the **IP configuration** lines of ย
 | Network terminal | `storage add IP\|DNSNAME`, `storage remove IP\|DNSNAME`, `show storage` (local + mapped, reachable or reason) |
 | Scenario controller | `service scenario on\|off`, `show scenario` (rules are edited in its own screen) |
 
+### ME storage (0.15, registered through `net/cli/CliExtensions`)
+
+| device | commands |
+|---|---|
+| Every ME device but the controller | `me server IP\|DNSNAME` (which controller to join), `no me server`, `show me` (server, online / reason; drive: priority + cells; bus: direction, mode, speed, filter, last operation) |
+| ME controller | `show me status` (devices, cells, bytes, types, items, access, external storages), `show me` (same), `show me items [WORD]` (top 40 by count, WORD filters by id / name), `me storage add IP\|DNSNAME [priority 0-100]` (a storage interface; adds or re-prioritises), `me storage remove IP\|DNSNAME`, `me public on\|off`, `me allow PLAYER`, `me deny PLAYER` (max 16) |
+| ME drive | `priority N` (0..100; higher fills first, ties: sources already holding the item first) |
+| ME import / export bus | `filter add ITEM` (id, `minecraft:` optional), `filter remove ITEM`, `filter clear`, `mode whitelist\|blacklist`, `speed N` (1..64 items per operation; interval = server config `me.busInterval`), export only: `craft on\|off` (ask autocrafting when storage runs out) |
+
+PC / tablet Command Prompt (ยง2): `me server IP|NAME` (saved per PC / tablet), `no me server`, `me show` (target and
+whether it is reachable), `me terminal` (opens the storage list; local console only, explicit ME traffic counted on
+ACLs). The Desktop app "Storage" uses these lines.
+
 ## 4. CONTROL commands over the network
 
 Sent by the scenario controller (and by `control IP\|NAME COMMAND` from a PC / tablet Command Prompt) as

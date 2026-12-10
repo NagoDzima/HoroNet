@@ -29,7 +29,17 @@ public enum Kind {
     PLAYER_SENSOR(Role.SENSOR, "Player"),
     REDSTONE_SENSOR(Role.SENSOR, "Redstone"),
     RELAY(Role.ACTUATOR, "Relay"),
-    ACTIVATOR(Role.ACTUATOR, "Activator");
+    ACTIVATOR(Role.ACTUATOR, "Activator"),
+    // ---- ME storage system (0.15); hosts that talk the ME protocol to their controller
+    ME_CONTROLLER(Role.HOST, "MEController"),
+    ME_DRIVE(Role.HOST, "MEDrive"),
+    ME_TERMINAL(Role.HOST, "METerminal"),
+    ME_CRAFTING_TERMINAL(Role.HOST, "MECraftTerm"),
+    ME_IMPORT_BUS(Role.HOST, "MEImport"),
+    ME_EXPORT_BUS(Role.HOST, "MEExport"),
+    ME_PATTERN_PROVIDER(Role.HOST, "MEPatterns"),
+    ME_ASSEMBLER(Role.HOST, "MEAssembler"),
+    ME_CRAFTING_CPU(Role.HOST, "MECpu");
 
     private enum Role { ROUTER, SWITCH, RADIO, HOST, SENSOR, ACTUATOR }
 
@@ -93,6 +103,15 @@ public enum Kind {
         return role == Role.ACTUATOR;
     }
 
+    /** A device of the ME storage system (controller, drive, terminals, buses, crafting blocks). */
+    public boolean isMe() {
+        return switch (this) {
+            case ME_CONTROLLER, ME_DRIVE, ME_TERMINAL, ME_CRAFTING_TERMINAL, ME_IMPORT_BUS, ME_EXPORT_BUS,
+                 ME_PATTERN_PROVIDER, ME_ASSEMBLER, ME_CRAFTING_CPU -> true;
+            default -> false;
+        };
+    }
+
     /** Is this a block (everything but the tablet)? */
     public boolean isBlock() {
         return this != TABLET;
@@ -110,7 +129,8 @@ public enum Kind {
 
     /** Directional block (FACING): the front face is not a port. */
     public boolean directional() {
-        return this == STORAGE_INTERFACE || this == ACTIVATOR;
+        return this == STORAGE_INTERFACE || this == ACTIVATOR || this == ME_IMPORT_BUS || this == ME_EXPORT_BUS
+                || this == ME_PATTERN_PROVIDER || this == ME_DRIVE;
     }
 
     /** Number of logical ports: router / switch 6, everything else 1. */
@@ -135,7 +155,8 @@ public enum Kind {
             case DHCP -> this == DHCP_SERVER;
             case DNS -> this == DNS_SERVER;
             case STORAGE -> this == STORAGE_INTERFACE;
-            case TELEMETRY -> isSensor() || this == STORAGE_INTERFACE;
+            case TELEMETRY -> isSensor() || this == STORAGE_INTERFACE || this == ME_CONTROLLER;
+            case ME -> this == ME_CONTROLLER;
             case MGMT -> this == ROUTER || this == SWITCH || this == DHCP_SERVER || this == DNS_SERVER || this == PC;
         };
     }

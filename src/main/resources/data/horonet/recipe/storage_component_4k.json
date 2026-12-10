@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RAR",
+    "1G1",
+    "R1R"
+  ],
+  "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "1": {
+      "item": "horonet:storage_component_1k"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "horonet:storage_component_4k"
+  }
+}

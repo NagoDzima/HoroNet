@@ -21,6 +21,12 @@
     "horonet:player_sensor",
     "horonet:redstone_sensor",
     "horonet:storage_interface",
-    "horonet:activator"
+    "horonet:activator",
+    "horonet:me_controller",
+    "horonet:me_terminal",
+    "horonet:me_crafting_terminal",
+    "horonet:me_drive",
+    "horonet:me_import_bus",
+    "horonet:me_export_bus"
   ]
 }
