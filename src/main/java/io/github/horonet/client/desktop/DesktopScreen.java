@@ -34,7 +34,7 @@ import org.lwjgl.glfw.GLFW;
  * form ({@code ::...}) so they never disturb a Command Prompt session (e.g. an open ssh).
  */
 public class DesktopScreen extends Screen {
-    enum App { HOME, CMD, IP, WIFI, LOG, MAP }
+    enum App { HOME, CMD, IP, WIFI, LOG, MAP, STORAGE }
 
     private static final int TEXT = 0xFF404040;
     private static final int GREY = 0xFF707070;
@@ -67,6 +67,7 @@ public class DesktopScreen extends Screen {
     private EditBox ssidBox;
     private EditBox keyBox;
     private EditBox passBox;
+    private EditBox meBox;
     private final List<String[]> networks = new ArrayList<>();
     private boolean networksLoaded;
     private final List<String[]> links = new ArrayList<>();
@@ -204,12 +205,16 @@ public class DesktopScreen extends Screen {
             refreshMap();
         }
         rebuild();
+        if (a == App.STORAGE && !locked()) {
+            refreshStorage();
+        }
     }
 
     private void rebuild() {
         clearWidgets();
         setFocused(null);
         ipBox = maskBox = gwBox = dnsBox = ssidBox = keyBox = passBox = null;
+        meBox = null;
         int right = left + w - 6;
         addRenderableWidget(Button.builder(Component.literal("x"), b -> onClose()).bounds(right - 14, top + 4, 14, 14).build());
         if (app != App.HOME) {
@@ -230,6 +235,7 @@ public class DesktopScreen extends Screen {
         switch (app) {
             case IP -> buildIp();
             case WIFI -> buildWifi();
+            case STORAGE -> buildStorage();
             case MAP -> addRenderableWidget(Button.builder(Component.translatable("horonet.desktop.refresh"),
                     b -> refreshMap()).bounds(cx() + cw() - 70, cy() + ch() - 18, 70, 16).build());
             default -> { }
@@ -533,7 +539,7 @@ public class DesktopScreen extends Screen {
 
     // ------------------------------------------------------------------ home icons
 
-    private static final App[] ICONS = {App.CMD, App.IP, App.WIFI, App.LOG, App.MAP};
+    private static final App[] ICONS = {App.CMD, App.IP, App.WIFI, App.LOG, App.MAP, App.STORAGE};
 
     private int[] iconRect(int i) {
         int size = 40;
@@ -595,6 +601,7 @@ public class DesktopScreen extends Screen {
                 case WIFI -> drawWifi(g);
                 case LOG -> drawLog(g);
                 case MAP -> drawMap(g);
+                case STORAGE -> drawStorage(g);
             }
         }
         if (!message.isEmpty()) {
@@ -657,6 +664,7 @@ public class DesktopScreen extends Screen {
             case WIFI -> 0xFF1565C0;
             case LOG -> 0xFF8D6E63;
             case MAP -> 0xFF6A1B9A;
+            case STORAGE -> 0xFF00838F;
             default -> 0xFF555555;
         };
         g.fill(x - 1, y - 1, x + s + 1, y + s + 1, hover ? 0xFFFFFFFF : 0xFF0A1A30);
@@ -668,6 +676,7 @@ public class DesktopScreen extends Screen {
             case WIFI -> "((\u2022))";
             case LOG -> "\u2261";
             case MAP -> "\u25CB-\u25CB";
+            case STORAGE -> "\u25A6";
             default -> "?";
         };
         g.pose().pushPose();
@@ -826,6 +835,43 @@ public class DesktopScreen extends Screen {
             int bh = 2 + i * 2;
             g.fill(x + i * 4, baseY - bh, x + i * 4 + 3, baseY, i < bars ? 0xFF2E7D32 : 0xFF9A9A9A);
         }
+    }
+
+    // ------------------------------------------------------------------ Storage app (ME terminal)
+
+    private void buildStorage() {
+        meBox = box(cx() + 110, cy() + 24, 150, "", "[a-z0-9.-]{0,64}");
+        meBox.setMaxLength(64);
+        addRenderableWidget(Button.builder(Component.translatable("horonet.desktop.storage.set"), b -> {
+            String v = meBox == null ? "" : meBox.getValue().trim();
+            send(v.isEmpty() ? "::no me server" : "::me server " + v, report("horonet.desktop.storage.saved"));
+        }).bounds(cx() + 264, cy() + 24, 70, 16).build());
+        addRenderableWidget(Button.builder(Component.translatable("horonet.desktop.storage.open"),
+                b -> send("::me terminal", report("horonet.desktop.storage.opened")))
+                .bounds(cx() + 110, cy() + 48, 150, 18).build());
+    }
+
+    /** Reads "me show" into the field and the message line. */
+    private void refreshStorage() {
+        send("::me show", p -> {
+            for (String l : p.lines()) {
+                String t = l.trim();
+                if (t.startsWith("ME server") && meBox != null) {
+                    String v = t.replaceFirst("^ME server[ .]*", "");
+                    meBox.setValue(v.startsWith("(") ? "" : v);
+                } else if (t.startsWith("State")) {
+                    String v = t.replaceFirst("^State[ .]*", "");
+                    message = v;
+                    messageBad = !v.startsWith("reachable");
+                }
+            }
+        });
+    }
+
+    private void drawStorage(GuiGraphics g) {
+        int x = cx() + 4;
+        line(g, Component.translatable("horonet.desktop.storage.server"), x, cy() + 28, TEXT);
+        g.drawWordWrap(font, Component.translatable("horonet.desktop.storage.hint"), x, cy() + 76, cw() - 12, GREY);
     }
 
     private void drawLog(GuiGraphics g) {

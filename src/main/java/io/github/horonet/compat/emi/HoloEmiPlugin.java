@@ -16,5 +16,7 @@ public class HoloEmiPlugin implements EmiPlugin {
                 consumer.accept(new Bounds(r[0], r[1], r[2], r[3]));
             }
         });
+        registry.addRecipeHandler(io.github.horonet.me.MeRegistry.TERMINAL_MENU.get(), new MeEmiHandler());
+        io.github.horonet.client.me.MeClient.emiSearch = dev.emi.emi.api.EmiApi::setSearchText;
     }
 }

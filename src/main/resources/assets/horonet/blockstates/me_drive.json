@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "horonet:block/me_drive"
+    },
+    "facing=east": {
+      "model": "horonet:block/me_drive",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/me_drive",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/me_drive",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "horonet:block/me_drive",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "horonet:block/me_drive",
+      "x": 90
+    }
+  }
+}

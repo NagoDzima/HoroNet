@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "T",
+    "W"
+  ],
+  "key": {
+    "T": {
+      "item": "horonet:me_terminal"
+    },
+    "W": {
+      "item": "minecraft:crafting_table"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "horonet:me_crafting_terminal"
+  }
+}

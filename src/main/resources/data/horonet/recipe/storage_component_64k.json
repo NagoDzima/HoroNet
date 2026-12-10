@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RER",
+    "6G6",
+    "R6R"
+  ],
+  "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "E": {
+      "item": "minecraft:emerald"
+    },
+    "G": {
+      "item": "minecraft:gold_block"
+    },
+    "6": {
+      "item": "horonet:storage_component_16k"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "horonet:storage_component_64k"
+  }
+}

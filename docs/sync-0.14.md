@@ -88,3 +88,9 @@ Iface tag: `ip` int, `prefix` int, `shutdown` bool, `dot1q` int (subs), `desc` s
 - Storage interface: `storage` {`present` bool, `shared` bool, `block` string id of the faced block, `slots` int,
   `fill` int 0..15}. `shared` is saved in the block entity's `hn.extra.shared`.
 - Package S may add keys inside these compounds; it must not rename the existing ones.
+- ME devices (0.15): `me` {`server` string target, `online` bool, `reason` / `detail` string (lang key + detail
+  when offline), `controller` hostname}. Controller adds `public` bool, `allowed` list of names, `external` list
+  {`target`, `priority` int, `ok` bool, `reason`, `detail`, `host`}, `bytesUsed` / `bytesTotal` / `items` long,
+  `types` / `cells` / `drives` / `members` int. Drive adds `priority` int, `cells` list {`slot` int, `item` id,
+  `used` / `total` long, `types` int} (`item` absent = empty slot). Bus adds `filter` list of 9 item ids ("" =
+  empty), `blacklist` / `craft` / `export` / `inventory` bool, `speed` int, `last` string.

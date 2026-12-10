@@ -14,5 +14,6 @@ public final class HoroNetClient {
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) ->
                 event.register(io.github.horonet.terminal.HoroRegistry.MANAGER_MENU.get(),
                         io.github.horonet.client.ManagerScreen::new));
+        io.github.horonet.client.me.MeClient.register(modBus);
     }
 }

@@ -137,6 +137,7 @@ final class SmallShell extends Shell {
             t.add("service scenario off", (c, a) -> Services.service(c, c.be(), "scenario", false));
             t.add("show scenario", (c, a) -> c.p(Hooks.showScenario(c.be())));
         }
+        CliExtensions.addTo(k, t);
         return t;
     }
 

@@ -12,7 +12,9 @@ public enum Proto {
     STORAGE("storage"),
     CONTROL("control"),
     TELEMETRY("telemetry"),
-    MGMT("mgmt");
+    MGMT("mgmt"),
+    /** ME storage traffic: drives, terminals, buses and crafting blocks talking to their controller. */
+    ME("me");
 
     private final String keyword;
 

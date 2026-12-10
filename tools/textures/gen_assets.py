@@ -20,7 +20,10 @@ SENSORS = ["smoke_sensor", "sound_sensor", "motion_sensor", "rain_sensor", "ligh
 OLD = ["router", "repeater", "dhcp_server", "dns_server", "terminal", "scenario_controller"]
 NEW_SIMPLE = ["switch", "access_point", "pc", "relay"] + SENSORS
 DIRECTIONAL = ["storage_interface", "activator"]
-ALL_BLOCKS = OLD + NEW_SIMPLE + DIRECTIONAL + ["cable"]
+ME_SIMPLE = ["me_controller", "me_terminal", "me_crafting_terminal"]
+ME_DIRECTIONAL = ["me_drive", "me_import_bus", "me_export_bus"]
+ME_TIERS = ["1k", "4k", "16k", "64k"]
+ALL_BLOCKS = OLD + NEW_SIMPLE + DIRECTIONAL + ["cable"] + ME_SIMPLE + ME_DIRECTIONAL
 
 
 def write(path, obj):
@@ -68,8 +71,21 @@ FACING = {"north": {}, "east": {"y": 90}, "south": {"y": 180}, "west": {"y": 270
           "up": {"x": 270}, "down": {"x": 90}}
 
 
+def me_blocks():
+    tops = {"me_controller": "me_controller_top"}
+    for b in ME_SIMPLE:
+        block_model(b, {
+            "parent": "minecraft:block/cube_bottom_top",
+            "textures": {"top": tex(tops.get(b, "me_top")), "bottom": tex("me_top"), "side": tex(b + "_side")},
+        })
+        blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
+        item_model(b, {"parent": f"{NS}:block/{b}"})
+    for i in ["storage_cell_" + t for t in ME_TIERS] + ["storage_component_" + t for t in ME_TIERS]:
+        item_model(i, {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{i}"}})
+
+
 def directional_blocks():
-    for b in DIRECTIONAL:
+    for b in DIRECTIONAL + ME_DIRECTIONAL:
         side = tex(b + "_side")
         block_model(b, {
             "parent": "minecraft:block/cube",
@@ -176,6 +192,7 @@ def recipes():
         shaped(s, ["CXC", "CRC"], {"C": C, "X": mc(x), "R": R}, category="redstone")
     shaped("relay", ["CLC", "CRC"], {"C": C, "L": mc("lever"), "R": R}, category="redstone")
     shaped("activator", ["CPC", "CRC"], {"C": C, "P": mc("piston"), "R": R}, category="redstone")
+    me_recipes()
     write(os.path.join(DATA, "recipe", "tablet.json"), {
         "type": "minecraft:crafting_shaped",
         "category": "tools",
@@ -183,6 +200,29 @@ def recipes():
         "key": {"C": C, "G": mc("glass_pane"), "R": R, "A": mc("amethyst_shard")},
         "result": {"count": 1, "id": f"{NS}:tablet"},
     })
+
+
+def hn(i):
+    return {"item": f"{NS}:{i}"}
+
+
+def me_recipes():
+    C, R, I, Q = mc("copper_ingot"), mc("redstone"), mc("iron_ingot"), mc("quartz")
+    G, A, D = mc("gold_ingot"), mc("amethyst_shard"), mc("diamond")
+    shaped("storage_component_1k", ["RQR", "QCQ", "RQR"], {"R": R, "Q": Q, "C": C})
+    shaped("storage_component_4k", ["RAR", "1G1", "R1R"], {"R": R, "A": A, "G": G, "1": hn("storage_component_1k")})
+    shaped("storage_component_16k", ["RDR", "4G4", "R4R"], {"R": R, "D": D, "G": G, "4": hn("storage_component_4k")})
+    shaped("storage_component_64k", ["RER", "6G6", "R6R"],
+           {"R": R, "E": mc("emerald"), "G": mc("gold_block"), "6": hn("storage_component_16k")})
+    for t in ME_TIERS:
+        shaped("storage_cell_" + t, ["GRG", "RXR", "III"],
+               {"G": mc("glass_pane"), "R": R, "X": hn("storage_component_" + t), "I": I})
+    shaped("me_controller", ["IQI", "QEQ", "ICI"], {"I": I, "Q": Q, "E": mc("ender_pearl"), "C": C})
+    shaped("me_drive", ["ICI", "RXR", "ICI"], {"I": I, "C": C, "R": R, "X": mc("chest")})
+    shaped("me_terminal", ["IGI", "QRQ", "ICI"], {"I": I, "G": mc("glass_pane"), "Q": Q, "R": R, "C": C})
+    shaped("me_crafting_terminal", ["T", "W"], {"T": hn("me_terminal"), "W": mc("crafting_table")})
+    shaped("me_import_bus", ["IQI", "RHR"], {"I": I, "Q": Q, "R": R, "H": mc("hopper")})
+    shaped("me_export_bus", ["IQI", "RPR"], {"I": I, "Q": Q, "R": R, "P": mc("piston")})
 
 
 def tags():
@@ -195,6 +235,7 @@ def tags():
 if __name__ == "__main__":
     simple_blocks()
     directional_blocks()
+    me_blocks()
     cable()
     loot()
     recipes()

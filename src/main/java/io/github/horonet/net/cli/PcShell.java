@@ -100,7 +100,11 @@ final class PcShell extends Shell {
             }
             case "echo" -> c.p(toks.size() > 1 ? line.substring(toks.get(1).pos()) : "ECHO is on.");
             case "help", "?" -> help(c);
-            default -> hostLine(c, line, w.get(0));
+            default -> {
+                if (!CliExtensions.runPc(c, line, prompt().length())) {
+                    hostLine(c, line, w.get(0));
+                }
+            }
         }
     }
 
@@ -135,6 +139,7 @@ final class PcShell extends Shell {
         c.p("  netsh wlan disconnect                 leave the Wi-Fi network");
         c.p("  ssh [-l USER] TARGET | telnet TARGET  remote console of a router / switch / server");
         c.p("  control TARGET COMMAND                send a CONTROL command (relay, activator, service...)");
+        c.p("  me server TARGET | me terminal        ME storage: choose the controller / open its terminal");
         c.p("  net view                              devices in this network segment");
         c.p("  netmap                                cable links around this computer");
         c.p("  hostname [NAME]                       show or change the computer name");

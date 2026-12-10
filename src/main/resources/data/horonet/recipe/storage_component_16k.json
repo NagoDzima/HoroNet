@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RDR",
+    "4G4",
+    "R4R"
+  ],
+  "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "4": {
+      "item": "horonet:storage_component_4k"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "horonet:storage_component_16k"
+  }
+}

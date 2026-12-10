@@ -185,6 +185,7 @@ public final class HoroRegistry {
         BLOCK_ENTITIES.addAlias(old, now);
         MENUS.addAlias(old, now);
         BLOCKS.register(modBus);
+        io.github.horonet.me.MeRegistry.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         MENUS.register(modBus);
