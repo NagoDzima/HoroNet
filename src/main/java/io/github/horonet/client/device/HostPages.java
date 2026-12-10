@@ -1,5 +1,6 @@
 package io.github.horonet.client.device;
 
+import io.github.horonet.client.TextFit;
 import io.github.horonet.net.Ip;
 import io.github.horonet.net.Kind;
 import io.github.horonet.net.config.Text;
@@ -34,9 +35,9 @@ final class HostPages {
             g.pose().popPose();
             g.drawString(f, "/ 15", x + f.width(v) * 3 + 4, yy + 15, Ui.GREY, false);
             Ui.led(g, x + 90, yy + 2, active ? Ui.LED_G : Ui.LED_OFF);
-            g.drawString(f, tr(active ? "sensor.active" : "sensor.idle"), x + 100, yy + 2, active ? Ui.OK : Ui.GREY,
-                    false);
-            g.drawString(f, extra, x + 90, yy + 15, Ui.GREY, false);
+            TextFit.draw(g, f, tr(active ? "sensor.active" : "sensor.idle"), x + 100, yy + 2, 100,
+                    active ? Ui.OK : Ui.GREY, false);
+            TextFit.draw(g, f, extra, x + 90, yy + 15, 110, Ui.GREY, false);
         });
         y += 30;
         p.add(new Ui.Bar(0, y, 200, 8, value, 15, active ? Ui.LED_G : 0xFF4F7FC0));

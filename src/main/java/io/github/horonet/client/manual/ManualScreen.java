@@ -1,6 +1,8 @@
 package io.github.horonet.client.manual;
 
 import io.github.horonet.HoroNet;
+import io.github.horonet.client.ScreenKeys;
+import io.github.horonet.client.TextFit;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -221,15 +223,23 @@ public class ManualScreen extends Screen {
     }
 
     private Block header(Chapter c) {
+        // long (translated) titles wrap next to the icon; the rule goes under the last line
+        List<FormattedCharSequence> lines = font.split(c.title().copy().withStyle(s -> s.withBold(true)),
+                textWidth() - 20);
+        int textH = lines.size() * 10;
+        int rule = Math.max(18, textH + 4);
         return new Block() {
             public int height() {
-                return 24;
+                return rule + 6;
             }
 
             public void draw(GuiGraphics g, int x, int y, int mx, int my) {
                 g.renderItem(c.icon, x, y);
-                g.drawString(font, c.title().copy().withStyle(s -> s.withBold(true)), x + 20, y + 4, c.color, false);
-                g.fill(x, y + 18, x + textWidth(), y + 19, (c.color & 0x00FFFFFF) | 0x90000000);
+                int ty = y + (lines.size() == 1 ? 4 : 0);
+                for (int i = 0; i < lines.size(); i++) {
+                    g.drawString(font, lines.get(i), x + 20, ty + i * 10, c.color, false);
+                }
+                g.fill(x, y + rule, x + textWidth(), y + rule + 1, (c.color & 0x00FFFFFF) | 0x90000000);
             }
         };
     }
@@ -268,7 +278,7 @@ public class ManualScreen extends Screen {
                     return;
                 }
                 Optional<RecipeHolder<?>> holder = mc.level.getRecipeManager().byKey(id);
-                g.drawString(font, Component.translatable("horonet.manual.recipe"), x, y, SOFT_INK, false);
+                TextFit.draw(g, font, Component.translatable("horonet.manual.recipe"), x, y, textWidth(), SOFT_INK, false);
                 if (holder.isEmpty()) {
                     return;
                 }
@@ -320,9 +330,11 @@ public class ManualScreen extends Screen {
 
     /** The coverage diagram: router square, optionally a repeater square, devices, and a signal wave. */
     private Block coverage(boolean withRepeater) {
+        List<FormattedCharSequence> caption = font.split(Component.translatable(withRepeater
+                ? "horonet.manual.cov.repeater" : "horonet.manual.cov.router"), textWidth());
         return new Block() {
             public int height() {
-                return 78;
+                return 68 + caption.size() * 10 + 2;
             }
 
             public void draw(GuiGraphics g, int x, int y, int mx, int my) {
@@ -357,8 +369,9 @@ public class ManualScreen extends Screen {
                     g.renderItem(new ItemStack(HoroRegistry.REPEATER.get()), 0, 0);
                     g.pose().popPose();
                 }
-                g.drawString(font, Component.translatable(withRepeater ? "horonet.manual.cov.repeater" : "horonet.manual.cov.router"),
-                        x, y + 66, SOFT_INK, false);
+                for (int i = 0; i < caption.size(); i++) {
+                    g.drawString(font, caption.get(i), x, y + 66 + i * 10, SOFT_INK, false);
+                }
             }
         };
     }
@@ -376,18 +389,31 @@ public class ManualScreen extends Screen {
     private Block legend() {
         int[] colors = {0xFF59D9FF, 0xFFFF9E26, 0xFF59FF73, 0xFFFFE640, 0xFFFFFFFF};
         String[] keys = {"area", "nodes", "online", "offline", "aim"};
+        List<List<FormattedCharSequence>> texts = new ArrayList<>();
+        int total = 4;
+        for (String k : keys) {
+            List<FormattedCharSequence> l = font.split(Component.translatable("horonet.manual.legend." + k),
+                    textWidth() - 15);
+            texts.add(l);
+            total += Math.max(13, l.size() * 10 + 3);
+        }
+        int height = total;
         return new Block() {
             public int height() {
-                return keys.length * 13 + 4;
+                return height;
             }
 
             public void draw(GuiGraphics g, int x, int y, int mx, int my) {
+                int yy = y;
                 for (int i = 0; i < keys.length; i++) {
-                    int yy = y + i * 13;
                     g.fill(x, yy, x + 10, yy + 10, 0xFF3B2A1A);
                     g.renderOutline(x + 1, yy + 1, 8, 8, colors[i]);
                     g.fill(x + 3, yy + 3, x + 7, yy + 7, (colors[i] & 0x00FFFFFF) | 0x60000000);
-                    g.drawString(font, Component.translatable("horonet.manual.legend." + keys[i]), x + 15, yy + 1, INK, false);
+                    List<FormattedCharSequence> l = texts.get(i);
+                    for (int j = 0; j < l.size(); j++) {
+                        g.drawString(font, l.get(j), x + 15, yy + 1 + j * 10, INK, false);
+                    }
+                    yy += Math.max(13, l.size() * 10 + 3);
                 }
             }
         };
@@ -456,7 +482,7 @@ public class ManualScreen extends Screen {
         }
         int color = ch != null ? ch.color : 0xFF8B3030;
         int sway = (int) Math.round(Math.sin(now / 700.0) * 1.2);
-        int rx = x + BW - 46 + sway;
+        int rx = x + BW - 24 + sway; // right of the text column, so it never covers words
         g.fill(rx, y + 2, rx + 7, y + 30, color);
         g.fill(rx, y + 30, rx + 3, y + 33, color);
         g.fill(rx + 4, y + 30, rx + 7, y + 33, color);
@@ -473,7 +499,7 @@ public class ManualScreen extends Screen {
             drawContents(g, x, mx, my);
         } else {
             int y = top + CONTENT_TOP;
-            for (Block b : pages.get(index).blocks) {
+            for (Block b : pages.get(index).blocks) { // pagination keeps every block inside CONTENT_H
                 b.draw(g, x, y, mx, my);
                 y += b.height();
             }
@@ -484,27 +510,52 @@ public class ManualScreen extends Screen {
 
     private void drawCover(GuiGraphics g, int x) {
         int cx = x + (PAGE_W - 16) / 2;
+        List<FormattedCharSequence> text = font.split(Component.translatable("horonet.manual.cover"), textWidth());
+        List<FormattedCharSequence> hint = font.split(Component.translatable("horonet.manual.cover_hint"), textWidth());
+        // logo, title and text share the page: a long translation makes the logo smaller instead of spilling over
+        int bottom = top + CONTENT_TOP + CONTENT_H;
+        int logo = 64;
+        int logoY = top + 14;
+        int over = top + 110 + text.size() * 10 + 6 + hint.size() * 10 - bottom;
+        if (over > 0) {
+            int shrink = Math.min(32, over);
+            logo -= shrink;
+            over -= shrink;
+        }
+        if (over > 0) {
+            int lift = Math.min(8, over);
+            logoY -= lift;
+            over -= lift;
+        }
+        int titleY = logoY + logo + 8;
         float bob = (float) Math.sin(System.currentTimeMillis() / 900.0) * 1.5f;
         g.pose().pushPose();
         g.pose().translate(0, bob, 0);
-        g.blit(LOGO, cx - 32, top + 14, 0, 0, 64, 64, 64, 64);
+        g.blit(LOGO, cx - logo / 2, logoY, logo, logo, 0, 0, 64, 64, 64, 64);
         g.pose().popPose();
         g.pose().pushPose();
-        g.pose().translate(cx, top + 86, 0);
+        g.pose().translate(cx, titleY, 0);
         g.pose().scale(2f, 2f, 1f);
         Component t = Component.literal("HoroNet");
         g.drawString(font, t, -font.width(t) / 2, 0, 0xFF6B4A2B, false);
         g.pose().popPose();
-        int y = top + 110;
-        for (FormattedCharSequence l : font.split(Component.translatable("horonet.manual.cover"), textWidth())) {
+        int y = titleY + 24;
+        for (FormattedCharSequence l : text) {
             g.drawString(font, l, x + (textWidth() - font.width(l)) / 2, y, INK, false);
             y += 10;
         }
         y += 6;
-        for (FormattedCharSequence l : font.split(Component.translatable("horonet.manual.cover_hint"), textWidth())) {
+        for (FormattedCharSequence l : hint) {
+            if (y + 9 > bottom) {
+                break; // the hint is optional; the page number stays readable
+            }
             g.drawString(font, l, x + (textWidth() - font.width(l)) / 2, y, SOFT_INK, false);
             y += 10;
         }
+    }
+
+    private void drawFitted(GuiGraphics g, Component c, int x, int y, int w, int color, int mx, int my) {
+        TextFit.drawShrunk(g, font, c, x, y, w, color, false, mx, my);
     }
 
     private void drawContents(GuiGraphics g, int x, int mx, int my) {
@@ -526,9 +577,12 @@ public class ManualScreen extends Screen {
             g.pose().scale(iconScale, iconScale, 1f);
             g.renderItem(c.icon, 0, 0);
             g.pose().popPose();
-            g.drawString(font, c.title(), x + row + 3 + (hover ? 2 : 0), y + textY, hover ? c.color : INK, false);
             String p = String.valueOf(chapterPage.get(i) + 1);
             g.drawString(font, p, x + textWidth() - font.width(p), y + textY, SOFT_INK, false);
+            // the title gets the room up to the page number; long translations shrink a little, then clip
+            int tx = x + row + 3 + (hover ? 2 : 0);
+            int avail = x + textWidth() - font.width(p) - 4 - tx;
+            drawFitted(g, c.title(), tx, y + textY, avail, hover ? c.color : INK, mx, my);
         }
     }
 
@@ -669,8 +723,7 @@ public class ManualScreen extends Screen {
             turn(0);
             return true;
         }
-        if (minecraft != null && minecraft.options.keyInventory.matches(key, scan)) {
-            onClose();
+        if (ScreenKeys.closeOnInventoryKey(this, key, scan, false)) {
             return true;
         }
         return super.keyPressed(key, scan, mods);

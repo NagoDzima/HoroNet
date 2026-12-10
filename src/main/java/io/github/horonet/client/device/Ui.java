@@ -1,5 +1,6 @@
 package io.github.horonet.client.device;
 
+import io.github.horonet.client.TextFit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -179,6 +180,26 @@ final class Ui {
             return add(new Draw(x, y, w, h, painter));
         }
 
+        /**
+         * Gives every label the room up to the next widget on its row (or the content edge), so captions,
+         * headings and status lines never run into fields, buttons or each other; longer text is ellipsized
+         * with the full text as tooltip. Called once the page is built.
+         */
+        void fit() {
+            for (W w : ws) {
+                if (!(w instanceof Label l) || l.fixed) {
+                    continue;
+                }
+                int right = DeviceScreen.CW;
+                for (W o : ws) {
+                    if (o != w && o.x > l.x && o.y < l.y + l.h && o.y + o.h > l.y) {
+                        right = Math.min(right, o.x - 4);
+                    }
+                }
+                l.maxW = Math.max(8, right - l.x);
+            }
+        }
+
         /** Wrapped grey text; returns the height used. */
         int text(int x, int y, int w, Component text, int color) {
             List<FormattedCharSequence> lines = s.font().split(text, w);
@@ -197,11 +218,21 @@ final class Ui {
         final Component text;
         final int color;
         float scale = 1f;
+        /** Width available (set by {@link Page#fit}); longer text is ellipsized. */
+        int maxW = Integer.MAX_VALUE;
+        /** Width given by the page itself: {@link Page#fit} leaves it alone. */
+        boolean fixed;
 
         Label(int x, int y, Component text, int color) {
             super(x, y, 0, 9);
             this.text = text;
             this.color = color;
+        }
+
+        Label width(int max) {
+            maxW = max;
+            fixed = true;
+            return this;
         }
 
         Label scaled(float s) {
@@ -213,13 +244,15 @@ final class Ui {
         @Override
         void render(GuiGraphics g, Font f, int mx, int my) {
             if (scale == 1f) {
-                g.drawString(f, text, x, y, color, false);
+                w = TextFit.draw(g, f, text, x, y, maxW, color, false, mx, my);
                 return;
             }
             g.pose().pushPose();
             g.pose().translate(x, y, 0);
             g.pose().scale(scale, scale, 1f);
-            g.drawString(f, text, 0, 0, color, false);
+            int lw = maxW == Integer.MAX_VALUE ? maxW : (int) (maxW / scale);
+            w = Math.round(TextFit.draw(g, f, text, 0, 0, lw, color, false,
+                    (int) Math.floor((mx - x) / scale), (int) Math.floor((my - y) / scale)) * scale);
             g.pose().popPose();
         }
     }
@@ -255,8 +288,8 @@ final class Ui {
         void render(GuiGraphics g, Font f, int mx, int my) {
             boolean hover = active && over(mx, my);
             g.blitSprite(!active ? BTN_OFF : hover ? BTN_HI : BTN, x, y, w, h);
-            String s = f.plainSubstrByWidth(text.getString(), w - 4);
-            g.drawString(f, s, x + (w - f.width(s)) / 2, y + (h - 8) / 2, active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
+            TextFit.drawCentered(g, f, text, x + 2, y + (h - 8) / 2, w - 4, active ? 0xFFFFFFFF : 0xFFA0A0A0, true,
+                    mx, my);
         }
 
         @Override
@@ -277,7 +310,7 @@ final class Ui {
         boolean active = true;
 
         Toggle(int x, int y, boolean on, Consumer<Boolean> set) {
-            super(x, y, 54, 12);
+            super(x, y, 62, 12);
             this.on = on;
             this.set = set;
         }
@@ -288,7 +321,7 @@ final class Ui {
             g.fill(x + 1, y + 1, x + 23, y + 11, on ? (active ? 0xFF3FAF50 : 0xFF6F9F76) : 0xFF8A8A8A);
             int kx = on ? x + 13 : x + 1;
             g.fill(kx, y + 1, kx + 10, y + 11, over(mx, my) && active ? 0xFFFFFFFF : 0xFFE0E0E0);
-            g.drawString(f, DeviceScreen.tr(on ? "on" : "off"), x + 28, y + 2, on ? OK : GREY, false);
+            TextFit.draw(g, f, DeviceScreen.tr(on ? "on" : "off"), x + 28, y + 2, w - 28, on ? OK : GREY, false);
         }
 
         @Override
@@ -320,12 +353,11 @@ final class Ui {
         void render(GuiGraphics g, Font f, int mx, int my) {
             boolean hover = active && over(mx, my);
             g.blitSprite(!active ? BTN_OFF : hover ? BTN_HI : BTN, x, y, w, h);
-            String s = options.isEmpty() ? "" : options.get(index).getString();
-            s = f.plainSubstrByWidth(s, w - 18);
+            Component s = options.isEmpty() ? Component.empty() : options.get(index);
             int c = active ? 0xFFFFFFFF : 0xFFA0A0A0;
             g.drawString(f, "<", x + 3, y + 3, hover ? 0xFFFFFF80 : c, true);
             g.drawString(f, ">", x + w - 8, y + 3, hover ? 0xFFFFFF80 : c, true);
-            g.drawString(f, s, x + (w - f.width(s)) / 2, y + 3, c, true);
+            TextFit.drawCentered(g, f, s, x + 10, y + 3, w - 20, c, true, mx, my);
         }
 
         @Override
@@ -352,6 +384,9 @@ final class Ui {
         private boolean setting;
         @Nullable
         Runnable onEnter;
+        @Nullable
+        private Component hint;
+        private int hintW = -1;
 
         Field(Font f, String id) {
             super(0, 0, 10, 14);
@@ -389,7 +424,7 @@ final class Ui {
         }
 
         Field hint(Component hint) {
-            box.setHint(hint);
+            this.hint = hint;
             return this;
         }
 
@@ -404,6 +439,10 @@ final class Ui {
             box.setY(y);
             box.setWidth(w);
             box.setHeight(h);
+            if (hint != null && hintW != w) {
+                hintW = w;
+                TextFit.hint(box, f, hint);
+            }
             box.render(g, mx, my, 0f);
         }
 
@@ -449,6 +488,16 @@ final class Ui {
             return this;
         }
 
+        /** Room for the text of column c (the last one leaves space for the remove "x"). */
+        private int cellW(int c) {
+            int start = 2;
+            for (int i = 0; i < c; i++) {
+                start += cols[i];
+            }
+            int right = w - (onRemove != null ? 11 : 2);
+            return Math.max(4, Math.min(cols[c] - 3, right - start));
+        }
+
         private boolean canRemove(int i, Font f) {
             return onRemove != null && removable.test(i);
         }
@@ -458,12 +507,13 @@ final class Ui {
             g.fill(x, y, x + w, y + 11, 0x40000000);
             int cx = x + 2;
             for (int c = 0; c < head.length && c < cols.length; c++) {
-                g.drawString(f, f.plainSubstrByWidth(head[c].getString(), cols[c] - 3), cx, y + 2, 0xFF303030, false);
+                TextFit.draw(g, f, head[c], cx, y + 2, cellW(c), 0xFF303030, false, mx, my);
                 cx += cols[c];
             }
             g.fill(x, y + h, x + w, y + h + 1, 0x40000000);
             if (rows.isEmpty()) {
-                g.drawString(f, empty != null ? empty : DeviceScreen.tr("none"), x + 4, y + 13, GREY, false);
+                TextFit.draw(g, f, empty != null ? empty : DeviceScreen.tr("none"), x + 4, y + 13, w - 6, GREY, false,
+                        mx, my);
                 return;
             }
             for (int r = 0; r < rows.size(); r++) {
@@ -484,7 +534,7 @@ final class Ui {
                     if (!cell.isEmpty() && cell.charAt(0) == LED) {
                         led(g, cx, ry + 2, ledColor(cell.length() > 1 ? cell.charAt(1) : 'o'));
                     } else {
-                        g.drawString(f, f.plainSubstrByWidth(cell, cols[c] - 3), cx, ry + 2, color, false);
+                        TextFit.draw(g, f, Component.literal(cell), cx, ry + 2, cellW(c), color, false, mx, my);
                     }
                     cx += cols[c];
                 }

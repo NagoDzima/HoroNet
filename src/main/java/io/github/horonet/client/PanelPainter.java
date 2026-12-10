@@ -130,8 +130,10 @@ final class PanelPainter {
         if (l.kind == Layout.Kind.INVENTORY) {
             g.drawString(font, Component.translatable("container.crafting"), 97, 8, TEXT, false);
         } else if (l.titleAlign != Layout.TitleAlign.NONE && !title.getString().isEmpty()) {
-            int x = l.titleAlign == Layout.TitleAlign.CENTER ? (l.width - font.width(title)) / 2 : l.titleX;
-            g.drawString(font, title, x, l.titleY, TEXT, false);
+            Component shown = l.titleAlign == Layout.TitleAlign.CENTER ? TextFit.clip(font, title, l.width - 16)
+                    : TextFit.clip(font, title, l.width - l.titleX - 8);
+            int x = l.titleAlign == Layout.TitleAlign.CENTER ? (l.width - font.width(shown)) / 2 : l.titleX;
+            g.drawString(font, shown, x, l.titleY, TEXT, false);
         }
         if (l.inventoryLabel && hasPlayerInventory(snap)) {
             g.drawString(font, Component.translatable("container.inventory"), 8, l.inventoryLabelY, TEXT, false);

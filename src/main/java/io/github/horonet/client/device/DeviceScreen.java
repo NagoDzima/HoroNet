@@ -1,5 +1,7 @@
 package io.github.horonet.client.device;
 
+import io.github.horonet.client.ScreenKeys;
+import io.github.horonet.client.TextFit;
 import io.github.horonet.net.Ip;
 import io.github.horonet.net.Kind;
 import io.github.horonet.network.CliOutputPayload;
@@ -27,7 +29,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The Packet-Tracer-style window of one network device: tabs (Physical, Config, kind-specific tabs, CLI, Log),
+ * The config window of one network device: tabs (Physical, Config, kind-specific tabs, CLI, Log),
  * drawn in a fixed 416x232 virtual window that is scaled down to fit small screens; the tab content scrolls.
  * Everything shown comes from the last {@link DeviceSyncPayload}; every change is sent as command lines
  * (docs/commands-0.14.md) through a {@link Commander}.
@@ -68,6 +70,8 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     private float ox;
     private float oy;
     private final long openedAt = System.currentTimeMillis();
+    private int lastMx;
+    private int lastMy;
 
     DeviceScreen(DeviceSyncPayload p) {
         super(Component.translatable("horonet.kind." + p.kindEnum().id()));
@@ -402,6 +406,7 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
         } else if (tab < tabs.size()) {
             tabs.get(tab).build().accept(page);
         }
+        page.fit();
         if (focused != null && !page.ws.contains(focused)) {
             focus(null);
         }
@@ -447,6 +452,8 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
         renderBackground(g, mx, my, partial);
         double u = ux(mx);
         double v = uy(my);
+        lastMx = mx;
+        lastMy = my;
         float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 140f);
         float pop = 0.96f + 0.04f * (1f - (1f - t) * (1f - t));
         g.pose().pushPose();
@@ -497,7 +504,6 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     private void drawHeader(GuiGraphics g, int u, int v) {
         String host = data.getString("hostname");
         Component head = Component.literal(host.isEmpty() ? "?" : host).append(" - ").append(title);
-        g.drawString(font, head, 8, 6, Ui.TEXT, false);
         Component right;
         int color = Ui.GREY;
         if (cmd.busy() && cmd.pendingJobs() > 0) {
@@ -508,7 +514,9 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
         } else {
             right = tr("owner", data.getString("owner"));
         }
-        g.drawString(font, right, W - 8 - font.width(right), 6, color, false);
+        int rw = Math.min(font.width(right), W / 2 - 12);
+        TextFit.draw(g, font, right, W - 8 - rw, 6, rw, color, false, u, v);
+        TextFit.draw(g, font, head, 8, 6, W - 16 - rw - (rw > 0 ? 8 : 0), Ui.TEXT, false, u, v);
         for (int i = 0; i < tabs.size(); i++) {
             int x = tabX[i];
             int w = tabW[i];
@@ -521,8 +529,8 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
             if (sel) {
                 g.fill(x + 1, CY - 2, x + w - 1, CY, 0xFFC6C6C6);
             }
-            String label = font.plainSubstrByWidth(tr("tab." + tabs.get(i).key()).getString(), w - 6);
-            g.drawString(font, label, x + (w - font.width(label)) / 2, y0 + 4, sel ? Ui.TEXT : 0xFF303030, false);
+            TextFit.drawCentered(g, font, tr("tab." + tabs.get(i).key()), x + 3, y0 + 4, w - 6,
+                    sel ? Ui.TEXT : 0xFF303030, false, u, v);
         }
     }
 
@@ -530,11 +538,11 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
         int y = H - 21;
         if (!errors.isEmpty()) {
             for (Component e : errors) {
-                g.drawString(font, font.plainSubstrByWidth(e.getString(), W - 16), 8, y, Ui.BAD, false);
+                TextFit.draw(g, font, e, 8, y, W - 16, Ui.BAD, false, (int) ux(lastMx), (int) uy(lastMy));
                 y += 9;
             }
         } else if (locked()) {
-            g.drawString(font, tr("locked.footer"), 8, y, Ui.GREY, false);
+            TextFit.draw(g, font, tr("locked.footer"), 8, y, W - 16, Ui.GREY, false);
         }
     }
 
@@ -666,6 +674,9 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
         }
         if (key == 258) {
             focusNext(hasShiftDown());
+            return true;
+        }
+        if (ScreenKeys.closeOnInventoryKey(this, key, scan, false)) {
             return true;
         }
         return super.keyPressed(key, scan, mods);

@@ -1,5 +1,6 @@
 package io.github.horonet.client.device;
 
+import io.github.horonet.client.TextFit;
 import io.github.horonet.net.Ip;
 import io.github.horonet.net.Kind;
 import io.github.horonet.net.config.Text;
@@ -100,7 +101,8 @@ final class ServicePages {
         boolean on = r.getBoolean("on");
         p.draw(x, sy, CW - x, 9, (g, f, xx, yy) -> {
             Ui.led(g, xx, yy, on ? Ui.LED_G : Ui.LED_OFF);
-            g.drawString(f, tr(on ? "wifi.radio_on" : "wifi.radio_off"), xx + 10, yy, on ? Ui.OK : Ui.GREY, false);
+            TextFit.draw(g, f, tr(on ? "wifi.radio_on" : "wifi.radio_off"), xx + 10, yy, CW - x - 10,
+                    on ? Ui.OK : Ui.GREY, false);
         });
         sy += 12;
         sy = Pages.kv(p, x, sy, CW - x, "wifi.range", tr("phys.blocks", Math.round(r.getFloat("range"))).getString());

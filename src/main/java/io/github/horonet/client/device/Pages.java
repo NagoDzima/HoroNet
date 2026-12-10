@@ -1,5 +1,6 @@
 package io.github.horonet.client.device;
 
+import io.github.horonet.client.TextFit;
 import io.github.horonet.net.EventLog;
 import io.github.horonet.net.Kind;
 import io.github.horonet.net.config.Text;
@@ -109,7 +110,8 @@ final class Pages {
         boolean link = st.getBoolean("link");
         p.draw(46, 33, 120, 9, (g, f, x, y) -> {
             Ui.led(g, x, y, link ? Ui.LED_G : Ui.LED_R);
-            g.drawString(f, tr(link ? "phys.link_up" : "phys.link_down"), x + 10, y, link ? Ui.OK : Ui.BAD, false);
+            TextFit.draw(g, f, tr(link ? "phys.link_up" : "phys.link_down"), x + 10, y, 110, link ? Ui.OK : Ui.BAD,
+                    false);
         });
 
         int y = 48;
@@ -387,7 +389,7 @@ final class Pages {
         p.draw(x, y, w, 9, (g, f, xx, yy) -> {
             Ui.led(g, xx, yy, !link ? Ui.LED_R : usable ? Ui.LED_G : Ui.LED_A);
             Component c = tr(!link ? "ip.st.no_link" : usable ? "ip.st.online" : "ip.st.no_traffic");
-            g.drawString(f, c, xx + 10, yy, !link ? Ui.BAD : usable ? Ui.OK : Ui.WARN, false);
+            TextFit.draw(g, f, c, xx + 10, yy, w - 10, !link ? Ui.BAD : usable ? Ui.OK : Ui.WARN, false);
         });
         y += 12;
         boolean wl = st.getBoolean("wireless");
@@ -429,10 +431,23 @@ final class Pages {
 
     /** "Caption  value" status line; returns the next y. */
     static int kv(Ui.Page p, int x, int y, int w, String key, String value) {
-        p.add(new Ui.Label(x, y, tr(key), Ui.GREY));
-        p.add(new Ui.Label(x + 70, y, Component.literal(p.s.font().plainSubstrByWidth(value, w - 70)), Ui.TEXT));
-        return y + 11;
+        Component cap = tr(key);
+        int capW = p.s.font().width(cap);
+        int valW = p.s.font().width(value);
+        int col = Math.max(KV_COL, capW + 6);
+        if (col + valW <= w || capW + 6 <= KV_COL) {
+            p.add(new Ui.Label(x, y, cap, Ui.GREY).width(col - 4));
+            p.add(new Ui.Label(x + col, y, Component.literal(value), Ui.TEXT).width(w - col));
+            return y + 11;
+        }
+        // a long caption (translations) and a long value: the value goes under the caption
+        p.add(new Ui.Label(x, y, cap, Ui.GREY).width(w));
+        p.add(new Ui.Label(x + 8, y + 10, Component.literal(value), Ui.TEXT).width(w - 8));
+        return y + 21;
     }
+
+    /** Value column of {@link #kv} status lines (wider captions push their own value right). */
+    static final int KV_COL = 70;
 
     // ------------------------------------------------------------------ CLI
 
@@ -441,7 +456,8 @@ final class Pages {
         p.add(new Ui.Console(0, 0, CW, CH - 18, s.console));
         String prompt = s.prompt();
         int pw = Math.min(160, s.font().width(prompt));
-        p.draw(0, CH - 15, pw + 2, 12, (g, f, x, y) -> g.drawString(f, s.prompt(), x, y + 2, Ui.TEXT, false));
+        p.draw(0, CH - 15, pw + 2, 12, (g, f, x, y) -> TextFit.draw(g, f, Component.literal(s.prompt()), x, y + 2, pw + 2,
+                Ui.TEXT, false));
         Ui.Field in = p.field("cli", pw + 4, CH - 16, CW - pw - 4, "", DeviceScreen.ANY, 256);
         in.box.setEditable(true);
         in.enter(() -> {

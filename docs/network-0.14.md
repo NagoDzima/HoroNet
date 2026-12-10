@@ -166,7 +166,7 @@ Single source of truth: device config lives in its block entity (`NetDeviceBlock
 with `CliOutputPayload` and a fresh `DeviceSyncPayload(pos, CompoundTag)` (the config + status as NBT, read by the
 client screens). So GUI and CLI can never disagree.
 
-Access: right-click opens the device's config screen (Packet-Tracer-like tabs: Physical, Config, specific tabs;
+Access: right-click opens the device's config screen (tabs like real network gear: Physical, Config, specific tabs;
 PC/tablet: Desktop). Allowed for the owner (placer), or anyone who entered the device's console password once
 (remembered per player per device for the session). No password set → owner only. 3 wrong passwords → 30 s
 lockout per player and device. Ownerless (pre-0.14) devices are claimed on first open or first command. Sneak +
@@ -251,7 +251,7 @@ public fields of the block entity (`host`, `router`, `sw`, `wifi`, `dhcp`, `dns`
 - Entry points: `net/cli/Cli.exec(ServerPlayer, NetHost, String) -> CliResult(prompt, lines)` and
   `Cli.close(player, device)` (C); `client/device/DeviceScreens.open/update/cliOutput` (G);
   `client/desktop/DesktopScreens.open/update/cliOutput` (C). CLI output goes to both client entry points.
-- Hosts start **static with no address** (like Packet Tracer); the tablet starts DHCP + wireless.
+- Hosts start **static with no address** (like real hosts); the tablet starts DHCP + wireless.
 - Wi-Fi repeater: its `wifi` section (ssid / wpa2 / psk / channel / radio) is both the network it joins and the
   one it rebroadcasts (no separate uplink fields). Radio range drops 25 % with a same-channel radio < 8 blocks.
 - Event log lines are English, IOS-syslog-like (`%LINK-3-UPDOWN: ...`), not translated.
@@ -282,7 +282,7 @@ public fields of the block entity (`host`, `router`, `sw`, `wifi`, `dhcp`, `dns`
   MenuTracker pull / scenario to compile against the new API (behaviour completed by S).
 - **C – CLI + Desktop**: `net/cli/*` interpreters for all device kinds; PC block behaviour; tablet item;
   `client/desktop/*` Desktop screen (Command Prompt console with history, IP Configuration, Wi-Fi, log, map).
-- **G – config GUIs**: `client/device/*` Packet-Tracer-style config screens for router, switch, AP, repeater,
+- **G – config GUIs**: `client/device/*` config screens for router, switch, AP, repeater,
   DHCP, DNS, host IP config (shared by all hosts), sending command lines.
 - **S – sensors / actuators / storage / scenario / terminal**: `net/device/*` sensor, actuator, storage interface
   BEs; scenario controller rework (rules with sensor/actuator targets); terminal discovery + mapped storages;

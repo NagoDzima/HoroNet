@@ -1,5 +1,6 @@
 {
-  "item.horonet.tablet.tooltip": "Use to open its Desktop. Carry it for network crafting.",
+  "item.horonet.tablet.tooltip": "Use to open its Desktop.",
+  "item.horonet.tablet.tooltip2": "Carry it for network crafting.",
   "horonet.desktop.title": "Desktop",
   "horonet.desktop.app.home": "Desktop",
   "horonet.desktop.app.cmd": "Command Prompt",

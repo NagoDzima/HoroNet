@@ -418,7 +418,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         }
         t.put("secrets", secrets);
         if (wifi != null) {
-            // the owner configured it; Packet Tracer shows the key too
+            // the owner configured it; real gear shows the key too
             t.getCompound("cfg").getCompound("wifi").putString("psk", wifi.psk);
         }
         if (host != null) {

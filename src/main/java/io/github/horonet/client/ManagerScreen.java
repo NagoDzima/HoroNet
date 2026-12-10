@@ -440,16 +440,15 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         g.pose().pushPose();
         g.pose().translate(r[0], r[1], 0f);
         PanelPainter.drawWindow(g, r[2], r[3]);
-        g.drawString(font, font.plainSubstrByWidth(title.getString(), r[2] - titleMargin), 8, 6, TEXT, false);
+        g.drawString(font, TextFit.clip(font, title, r[2] - titleMargin), 8, 6, TEXT, false);
         g.pose().popPose();
     }
 
     private void slotFrames(GuiGraphics g, Plan p, int[] origin, int link, int mx, int my) {
         int count = count(link);
         if (count == 0) {
-            g.drawString(font, font.plainSubstrByWidth(
-                    Component.translatable("horonet.manager.unavailable").getString(), origin[2] - 16),
-                    origin[0] + 8, origin[1] + 22, 0xFF8B3030, false);
+            TextFit.draw(g, font, Component.translatable("horonet.manager.unavailable"), origin[0] + 8, origin[1] + 22,
+                    origin[2] - 16, 0xFF8B3030, false);
             return;
         }
         int[] gr = grid(p, link);
@@ -575,22 +574,25 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
         boolean overTabs = targetSide == TerminalBlockEntity.TABS;
         g.fill(m[0], top, m[0] + m[2], bottom, overTabs ? (pulse << 24) | 0xFFD070 : 0x10FFFFFF);
         Component tabs = Component.translatable("horonet.dock.tabs");
-        g.drawString(font, tabs, m[0] + (m[2] - font.width(tabs)) / 2, top - 11, overTabs ? 0xFFFFE0A0 : 0xA0FFFFFF, true);
+        TextFit.drawCentered(g, font, tabs, m[0], top - 11, m[2], overTabs ? 0xFFFFE0A0 : 0xA0FFFFFF, true,
+                Integer.MIN_VALUE, Integer.MIN_VALUE);
         int[] r = plan.panels.get(pressLink);
         if (r != null && targetOk) {
             g.renderOutline(r[0] - 2, r[1] - 2, r[2] + 4, r[3] + 4, 0xFFFFD070);
             g.renderOutline(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, 0xFFFFD070);
         }
-        Component title = name(pressLink);
+        Component title = TextFit.clip(font, name(pressLink), Math.max(40, this.width / 2));
+        Component hint = targetOk ? Component.translatable("horonet.hint.cancel_drag")
+                : Component.translatable("horonet.dock.no_room").withStyle(ChatFormatting.RED);
+        hint = TextFit.clip(font, hint, this.width - 8);
         int w = 24 + font.width(title) + 4;
-        int gx = Math.min((int) curX + 8, this.width - w - 2);
+        // the hint line under the box is kept on screen too
+        int gx = Math.max(2, Math.min((int) curX + 8, this.width - Math.max(w, font.width(hint) + 4) - 2));
         int gy = Math.min((int) curY + 6, this.height - 34);
         g.fill(gx, gy, gx + w, gy + 20, 0xC0101010);
         g.renderOutline(gx, gy, w, 20, targetOk ? 0xB0FFFFFF : 0xFFFF6060);
         g.renderItem(ClientPins.icon(menu.links.get(pressLink).pos.asLong()), gx + 2, gy + 2);
         g.drawString(font, title, gx + 22, gy + 6, 0xFFFFFFFF, true);
-        Component hint = targetOk ? Component.translatable("horonet.hint.cancel_drag")
-                : Component.translatable("horonet.dock.no_room").withStyle(ChatFormatting.RED);
         g.drawString(font, hint, gx + 2, gy + 23, 0xFFB0B0B0, true);
     }
 
@@ -599,7 +601,8 @@ public class ManagerScreen extends AbstractContainerScreen<ManagerMenu> {
             return;
         }
         g.fill(x0, y0, x1, y1, hot ? hotColor : 0x0CFFFFFF);
-        g.drawString(font, label, x0 + (x1 - x0 - font.width(label)) / 2, y0 - 11, hot ? 0xFFFFFFFF : 0xA0FFFFFF, true);
+        TextFit.drawCentered(g, font, label, x0, y0 - 11, x1 - x0, hot ? 0xFFFFFFFF : 0xA0FFFFFF, true,
+                Integer.MIN_VALUE, Integer.MIN_VALUE);
     }
 
     // ------------------------------------------------------------------ mouse

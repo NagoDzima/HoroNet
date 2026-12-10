@@ -1,5 +1,7 @@
 package io.github.horonet.client.desktop;
 
+import io.github.horonet.client.ScreenKeys;
+import io.github.horonet.client.TextFit;
 import io.github.horonet.net.EventLog;
 import io.github.horonet.network.CliOutputPayload;
 import io.github.horonet.network.DeviceCommandPayload;
@@ -27,7 +29,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Packet-Tracer-like Desktop of a PC or the Network Tablet: app icons, Command Prompt, IP Configuration,
+ * The Desktop of a PC or the Network Tablet: app icons, Command Prompt, IP Configuration,
  * Wi-Fi, Event log and Network map. Every change is sent as a command line; app requests use the CLI's batch
  * form ({@code ::...}) so they never disturb a Command Prompt session (e.g. an open ssh).
  */
@@ -283,7 +285,7 @@ public class DesktopScreen extends Screen {
             ipDhcp = false;
             rebuild();
         }).bounds(x + 74, y, 70, 16).build());
-        int fx = x + 90;
+        int fx = ipFieldX();
         int prefix = hc.getInt("prefix");
         ipBox = box(fx, y + 24, 100, ip(hc.getInt("ip")), "[0-9.]*");
         maskBox = box(fx, y + 44, 100, hc.getInt("ip") == 0 && !ipDhcp ? "255.255.255.0"
@@ -314,6 +316,23 @@ public class DesktopScreen extends Screen {
         }
     }
 
+    private static final String[] IP_LABELS = {"horonet.desktop.ip.address", "horonet.desktop.ip.mask",
+            "horonet.desktop.ip.gateway", "horonet.desktop.ip.dns"};
+
+    /** Fields of the IP app start after the widest caption (translations differ a lot in length). */
+    private int ipFieldX() {
+        int lw = 0;
+        for (String k : IP_LABELS) {
+            lw = Math.max(lw, font.width(Component.translatable(k)));
+        }
+        return cx() + 4 + Math.min(Math.max(90, lw + 8), 130);
+    }
+
+    /** Left edge of the live status column of the IP app. */
+    private int ipStatusX() {
+        return Math.max(cx() + 210, ipFieldX() + 116);
+    }
+
     private static Component radio(boolean on, String key) {
         return Component.literal(on ? "(\u2022) " : "( ) ").append(Component.translatable(key));
     }
@@ -340,7 +359,7 @@ public class DesktopScreen extends Screen {
         ssidBox = box(x, y, bw, hc.getString("ssid"), "");
         ssidBox.setMaxLength(32);
         keyBox = box(x, y + 30, bw, hc.getString("psk"), "");
-        keyBox.setHint(Component.translatable("horonet.desktop.wifi.key_hint").withStyle(ChatFormatting.DARK_GRAY));
+        TextFit.hint(keyBox, font, Component.translatable("horonet.desktop.wifi.key_hint").withStyle(ChatFormatting.DARK_GRAY));
         addRenderableWidget(Button.builder(Component.translatable("horonet.desktop.wifi.connect"), b -> {
             click();
             String ssid = ssidBox.getValue().trim();
@@ -440,6 +459,9 @@ public class DesktopScreen extends Screen {
             unlock();
             return true;
         }
+        if (ScreenKeys.closeOnInventoryKey(this, key, scan, editing())) {
+            return true;
+        }
         if (getFocused() instanceof EditBox && key != GLFW.GLFW_KEY_ESCAPE) {
             super.keyPressed(key, scan, mods);
             return true; // typing never triggers key binds
@@ -518,7 +540,7 @@ public class DesktopScreen extends Screen {
         int gap = 18;
         int perRow = Math.max(1, (cw() - 12) / (size + gap));
         int x = cx() + 12 + (i % perRow) * (size + gap);
-        int y = cy() + 12 + (i / perRow) * (size + 22);
+        int y = cy() + 12 + (i / perRow) * (size + 30); // room for two lines of label
         return new int[] {x, y, size};
     }
 
@@ -550,6 +572,8 @@ public class DesktopScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
+        mouseX = mx;
+        mouseY = my;
         float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 160f);
         float s = 0.95f + 0.05f * (1f - (1f - t) * (1f - t));
         g.pose().pushPose();
@@ -559,7 +583,8 @@ public class DesktopScreen extends Screen {
         super.render(g, mx, my, partial);
         Component head = Component.literal(data.getString("hostname") + "  \u2014  ")
                 .append(Component.translatable(app == App.HOME ? "horonet.desktop.title" : appKey(app)));
-        g.drawString(font, head, left + 8, top + 7, TEXT, false);
+        int headW = w - 16 - (app != App.HOME ? 34 : 18);
+        TextFit.draw(g, font, head, left + 8, top + 7, headW, TEXT, false, mx, my);
         if (locked()) {
             drawLocked(g);
         } else {
@@ -573,10 +598,14 @@ public class DesktopScreen extends Screen {
             }
         }
         if (!message.isEmpty()) {
-            g.drawString(font, font.plainSubstrByWidth(message, cw() - 80), cx() + (app == App.WIFI ? 80 : 2),
-                    cy() + ch() - 12, messageBad ? BAD : OK, false);
+            // WIFI: Refresh sits bottom-left, MAP: bottom-right
+            int mx0 = cx() + (app == App.WIFI ? 80 : 2);
+            int mw = app == App.MAP ? cw() - 76 : cx() + cw() - mx0 - 2;
+            TextFit.draw(g, font, Component.literal(message), mx0, cy() + ch() - 12, mw, messageBad ? BAD : OK, false,
+                    mx, my);
         } else if (app == App.CMD) {
-            g.drawString(font, Component.translatable("horonet.desktop.cmd.hint"), cx() + 2, cy() + ch() - 10, GREY, false);
+            TextFit.draw(g, font, Component.translatable("horonet.desktop.cmd.hint"), cx() + 2, cy() + ch() - 10,
+                    cw() - 4, GREY, false, mx, my);
         }
         g.pose().popPose();
     }
@@ -594,9 +623,13 @@ public class DesktopScreen extends Screen {
             int[] r = iconRect(i);
             boolean hover = iconAt(mx, my) == ICONS[i];
             drawIcon(g, ICONS[i], r[0], r[1] - (hover ? 1 : 0), r[2], hover);
+            // the label wraps under its icon (two lines at most) instead of running into the next one
             Component label = Component.translatable(appKey(ICONS[i]));
-            int lw = font.width(label);
-            g.drawString(font, label, r[0] + r[2] / 2 - lw / 2, r[1] + r[2] + 3, WHITE, true);
+            List<String> lines = lines(label, r[2] + 16, 2);
+            for (int l = 0; l < lines.size(); l++) {
+                int lw = font.width(lines.get(l));
+                g.drawString(font, lines.get(l), r[0] + r[2] / 2 - lw / 2, r[1] + r[2] + 3 + l * 10, WHITE, true);
+            }
         }
         // task bar
         int by = y1 + ch() - 14;
@@ -607,11 +640,13 @@ public class DesktopScreen extends Screen {
         String text = (st.getBoolean("wireless") ? "Wi-Fi " + "\u25AE".repeat(Math.max(0, st.getInt("bars")))
                 + "\u25AF".repeat(Math.max(0, 4 - st.getInt("bars"))) + " " : "LAN ")
                 + (ip.isEmpty() ? Component.translatable("horonet.desktop.no_address").getString() : ip + "/" + st.getInt("prefix"));
-        g.drawString(font, text, x1 + 4, by + 3, link && st.getBoolean("usable") ? 0xFF9FE09F : 0xFFFF9F9F, false);
         String clock = EventLog.clock(data.getLong("time"));
         g.drawString(font, clock, x1 + cw() - 4 - font.width(clock), by + 3, WHITE, false);
+        TextFit.draw(g, font, Component.literal(text), x1 + 4, by + 3, cw() - 16 - font.width(clock),
+                link && st.getBoolean("usable") ? 0xFF9FE09F : 0xFFFF9F9F, false, mx, my);
         if (tablet && !data.getBoolean("carried")) {
-            g.drawString(font, Component.translatable("horonet.desktop.no_tablet"), x1 + 4, by - 12, 0xFFFFD060, true);
+            TextFit.draw(g, font, Component.translatable("horonet.desktop.no_tablet"), x1 + 4, by - 12, cw() - 8,
+                    0xFFFFD060, true, mx, my);
         }
     }
 
@@ -646,47 +681,89 @@ public class DesktopScreen extends Screen {
         g.drawString(font, c, x, y, color, false);
     }
 
+    private int mouseX;
+    private int mouseY;
+
+    /** One line clipped to w ("…", full text as tooltip). */
+    private int fitW(Component c, int max) {
+        return Math.min(font.width(c), max);
+    }
+
+    private void fit(GuiGraphics g, Component c, int x, int y, int w, int color) {
+        TextFit.draw(g, font, c, x, y, w, color, false, mouseX, mouseY);
+    }
+
+    /** Text wrapped to w, at most max lines; the last kept line ends with "…" when something was cut. */
+    private List<String> lines(Component c, int w, int max) {
+        List<String> out = new ArrayList<>();
+        List<net.minecraft.network.chat.FormattedText> parts = font.getSplitter().splitLines(c, w,
+                net.minecraft.network.chat.Style.EMPTY);
+        for (int i = 0; i < parts.size() && i < max; i++) {
+            String line = parts.get(i).getString();
+            if (i == max - 1 && parts.size() > max) {
+                line = TextFit.clip(font, line + " " + parts.get(i + 1).getString(), w);
+            }
+            out.add(line);
+        }
+        return out;
+    }
+
+    /** Wrapped text that stops at maxY (the last line is ellipsized, full text as tooltip); returns the next y. */
+    private int wrap(GuiGraphics g, Component c, int x, int y, int w, int maxY, int color) {
+        List<String> lines = lines(c, w, Math.max(1, (maxY - y) / 10));
+        for (String l : lines) {
+            g.drawString(font, l, x, y, color, false);
+            y += 10;
+        }
+        if (mouseX >= x && mouseX < x + w && mouseY >= y - lines.size() * 10 && mouseY < y
+                && String.join(" ", lines).length() < c.getString().length()) {
+            TextFit.tooltip(c);
+        }
+        return y + 2;
+    }
+
     private void drawIp(GuiGraphics g) {
         int x = cx() + 4;
         int y = cy() + 4;
-        String[] labels = {"horonet.desktop.ip.address", "horonet.desktop.ip.mask", "horonet.desktop.ip.gateway",
-                "horonet.desktop.ip.dns"};
-        for (int i = 0; i < labels.length; i++) {
-            line(g, Component.translatable(labels[i]), x, y + 28 + i * 20, TEXT);
+        int fx = ipFieldX();
+        for (int i = 0; i < IP_LABELS.length; i++) {
+            fit(g, Component.translatable(IP_LABELS[i]), x, y + 28 + i * 20, fx - x - 4, TEXT);
         }
         // live status column
-        int sx = cx() + 210;
-        int sw = cw() - 214;
+        int sx = ipStatusX();
+        int sw = cx() + cw() - sx;
         g.fill(sx - 4, y - 2, sx + sw, y + 166, 0x18000000);
         CompoundTag st = st();
-        line(g, Component.translatable("horonet.desktop.ip.status"), sx, y, TEXT);
+        fit(g, Component.translatable("horonet.desktop.ip.status"), sx, y, sw - 4, TEXT);
         boolean link = st.getBoolean("link");
         boolean wireless = st.getBoolean("wireless");
-        line(g, Component.translatable(wireless ? "horonet.desktop.ip.nic_wifi" : "horonet.desktop.ip.nic_wired"), sx, y + 14, GREY);
-        line(g, Component.translatable(link ? "horonet.desktop.ip.link_up" : "horonet.desktop.ip.link_down"), sx, y + 26,
-                link ? OK : BAD);
+        fit(g, Component.translatable(wireless ? "horonet.desktop.ip.nic_wifi" : "horonet.desktop.ip.nic_wired"), sx,
+                y + 14, sw - 4, GREY);
+        fit(g, Component.translatable(link ? "horonet.desktop.ip.link_up" : "horonet.desktop.ip.link_down"), sx, y + 26,
+                sw - 4, link ? OK : BAD);
         String ip = st.getString("ip");
         String src = st.getString("src");
-        line(g, Component.literal(ip.isEmpty() ? "-" : ip + " / " + st.getString("mask")), sx, y + 40,
+        fit(g, Component.literal(ip.isEmpty() ? "-" : ip + " / " + st.getString("mask")), sx, y + 40, sw - 4,
                 st.getBoolean("usable") ? TEXT : BAD);
-        line(g, Component.translatable("horonet.desktop.ip.source",
-                Component.translatable("horonet.desktop.ip.src." + (src.isEmpty() ? "none" : src))), sx, y + 52, GREY);
-        line(g, Component.translatable("horonet.desktop.ip.gw_dns", dash(st.getString("gw")), dash(st.getString("dns"))),
-                sx, y + 64, GREY);
+        fit(g, Component.translatable("horonet.desktop.ip.source",
+                Component.translatable("horonet.desktop.ip.src." + (src.isEmpty() ? "none" : src))), sx, y + 52, sw - 4,
+                GREY);
+        fit(g, Component.translatable("horonet.desktop.ip.gw_dns", dash(st.getString("gw")), dash(st.getString("dns"))),
+                sx, y + 64, sw - 4, GREY);
         int ly = y + 78;
         if (st.contains("lease")) {
             CompoundTag l = st.getCompound("lease");
             long left = l.getLong("left");
-            line(g, Component.translatable("horonet.desktop.ip.lease", (left + 1199) / 1200, l.getString("server")), sx, ly, GREY);
+            fit(g, Component.translatable("horonet.desktop.ip.lease", (left + 1199) / 1200, l.getString("server")), sx, ly,
+                    sw - 4, GREY);
             ly += 12;
         }
         if ("apipa".equals(src)) {
-            g.drawWordWrap(font, Component.translatable("horonet.desktop.ip.apipa"), sx, ly, sw - 4, BAD);
-            ly += 22;
+            ly = wrap(g, Component.translatable("horonet.desktop.ip.apipa"), sx, ly, sw - 4, y + 164, BAD);
         }
         String reason = st.getString("reason");
         if (!reason.isEmpty()) {
-            g.drawWordWrap(font, Component.translatable(reason), sx, ly, sw - 4, BAD);
+            wrap(g, Component.translatable(reason), sx, ly, sw - 4, y + 164, BAD);
         }
     }
 
@@ -703,34 +780,37 @@ public class DesktopScreen extends Screen {
         Component state = !wireless ? Component.translatable("horonet.desktop.wifi.wired_active")
                 : ap.isEmpty() ? Component.translatable("horonet.desktop.wifi.not_connected")
                 : Component.translatable("horonet.desktop.wifi.current", st.getString("ssid"), ap);
-        line(g, state, x, y, wireless && !ap.isEmpty() ? OK : TEXT);
+        boolean reason = wireless && ap.isEmpty() && !st.getString("reason").isEmpty();
+        int sw = fitW(state, (reason ? cw() / 2 - 6 : cw() - 30));
+        fit(g, state, x, y, sw, wireless && !ap.isEmpty() ? OK : TEXT);
         if (wireless && !ap.isEmpty()) {
-            drawBars(g, x + font.width(state) + 6, y + 7, st.getInt("bars"));
-        } else if (wireless && !st.getString("reason").isEmpty()) {
-            line(g, Component.translatable(st.getString("reason")), x + cw() / 2 + 2, y, BAD);
+            drawBars(g, x + Math.min(font.width(state), sw) + 6, y + 7, st.getInt("bars"));
+        } else if (reason) {
+            fit(g, Component.translatable(st.getString("reason")), x + cw() / 2 + 2, y, cw() / 2 - 8, BAD);
         }
-        line(g, Component.translatable("horonet.desktop.wifi.networks"), x, y + 16, TEXT);
+        fit(g, Component.translatable("horonet.desktop.wifi.networks"), x, y + 16, cw() / 2 - 8, TEXT);
         int ly = cy() + 30;
         if (!networksLoaded) {
             line(g, Component.literal("..."), x + 4, ly + 4, GREY);
         } else if (networks.isEmpty()) {
-            line(g, Component.translatable("horonet.desktop.wifi.none"), x + 4, ly + 4, GREY);
+            fit(g, Component.translatable("horonet.desktop.wifi.none"), x + 4, ly + 4, cw() / 2 - 16, GREY);
         }
         for (String[] n : networks) {
             if (ly > cy() + ch() - 40) {
                 break;
             }
             g.fill(x, ly, cx() + cw() / 2 - 4, ly + 18, n[1].equals(st.getString("ssid")) ? 0x3A3F6FB5 : 0x18000000);
-            line(g, Component.literal(n[1]), x + 4, ly + 2, TEXT);
+            int nw = cx() + cw() / 2 - 32 - (x + 4);
+            fit(g, Component.literal(n[1]), x + 4, ly + 2, nw, TEXT);
             int sig = parse(n[3]);
-            line(g, Component.literal((("1".equals(n[2])) ? "WPA2" : Component.translatable("horonet.desktop.wifi.open").getString())
-                    + "  ch " + n[4] + "  " + n[5]), x + 4, ly + 10, GREY);
+            fit(g, Component.literal((("1".equals(n[2])) ? "WPA2" : Component.translatable("horonet.desktop.wifi.open").getString())
+                    + "  ch " + n[4] + "  " + n[5]), x + 4, ly + 10, nw, GREY);
             drawBars(g, cx() + cw() / 2 - 26, ly + 12, sig <= 0 ? 0 : Math.min(4, 1 + sig * 4 / 100));
             ly += 20;
         }
         int fx = cx() + cw() / 2 + 6;
-        line(g, Component.translatable("horonet.desktop.wifi.ssid"), fx, cy() + 46, TEXT);
-        line(g, Component.translatable("horonet.desktop.wifi.key"), fx, cy() + 76, TEXT);
+        fit(g, Component.translatable("horonet.desktop.wifi.ssid"), fx, cy() + 46, cw() / 2 - 10, TEXT);
+        fit(g, Component.translatable("horonet.desktop.wifi.key"), fx, cy() + 76, cw() / 2 - 10, TEXT);
     }
 
     private static int parse(String s) {
@@ -754,7 +834,7 @@ public class DesktopScreen extends Screen {
         int y = cy() + 2;
         g.fill(cx(), cy(), cx() + cw(), cy() + ch() - 14, 0x18000000);
         if (log.isEmpty()) {
-            line(g, Component.translatable("horonet.desktop.log.empty"), x + 4, y + 4, GREY);
+            fit(g, Component.translatable("horonet.desktop.log.empty"), x + 4, y + 4, cw() - 12, GREY);
             return;
         }
         int rows = (ch() - 18) / 10;
@@ -765,7 +845,7 @@ public class DesktopScreen extends Screen {
             String m = e.getString("m");
             String text = EventLog.clock(e.getLong("t")) + "  " + m;
             int color = m.contains("-3-") || m.contains("-2-") || m.contains("FAIL") ? BAD : m.contains("-4-") ? 0xFF8A6D00 : TEXT;
-            line(g, Component.literal(font.plainSubstrByWidth(text, cw() - 6)), x + 2, y + 2 + r * 10, color);
+            fit(g, Component.literal(text), x + 2, y + 2 + r * 10, cw() - 8, color);
         }
     }
 
@@ -782,17 +862,19 @@ public class DesktopScreen extends Screen {
         }
         // segment hosts
         int hx = mx0 + mw + 8;
-        line(g, Component.translatable("horonet.desktop.map.hosts"), hx, my0, TEXT);
+        int hw = cx() + cw() - hx;
+        fit(g, Component.translatable("horonet.desktop.map.hosts"), hx, my0, hw, TEXT);
         int hy = my0 + 12;
         if (hosts.isEmpty()) {
-            line(g, Component.translatable("horonet.desktop.map.no_hosts"), hx, hy, GREY);
+            fit(g, Component.translatable("horonet.desktop.map.no_hosts"), hx, hy, hw, GREY);
         }
         for (String[] hst : hosts) {
             if (hy > my0 + mh - 10) {
                 break;
             }
-            line(g, Component.literal(font.plainSubstrByWidth(hst[1], cw() - mw - 70)), hx, hy, TEXT);
-            line(g, Component.literal(hst[3]), cx() + cw() - font.width(hst[3]), hy, GREY);
+            int aw = font.width(hst[3]);
+            fit(g, Component.literal(hst[1]), hx, hy, hw - aw - 6, TEXT);
+            line(g, Component.literal(hst[3]), cx() + cw() - aw, hy, GREY);
             hy += 11;
         }
     }
@@ -809,7 +891,7 @@ public class DesktopScreen extends Screen {
             nodes.putIfAbsent(l[3], null);
         }
         if (nodes.size() == 1 && links.isEmpty()) {
-            line(g, Component.translatable("horonet.desktop.map.none"), x0 + 6, y0 + 6, WHITE);
+            fit(g, Component.translatable("horonet.desktop.map.none"), x0 + 6, y0 + 6, w0 - 12, WHITE);
         }
         int n = nodes.size();
         int i = 0;
@@ -839,7 +921,7 @@ public class DesktopScreen extends Screen {
             int[] p = e.getValue();
             boolean isMe = e.getKey().equals(me);
             g.fill(p[0] - 4, p[1] - 4, p[0] + 4, p[1] + 4, isMe ? 0xFFFFD54F : 0xFFB0BEC5);
-            String name = font.plainSubstrByWidth(e.getKey(), 70);
+            String name = TextFit.clip(font, e.getKey(), 70);
             g.drawString(font, name, p[0] - font.width(name) / 2, p[1] + 6, isMe ? 0xFFFFD54F : WHITE, true);
         }
     }

@@ -33,5 +33,6 @@ public class TabletItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.horonet.tablet.tooltip").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("item.horonet.tablet.tooltip2").withStyle(ChatFormatting.GRAY));
     }
 }

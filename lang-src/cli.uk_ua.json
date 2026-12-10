@@ -1,5 +1,6 @@
 {
-  "item.horonet.tablet.tooltip": "Відкриває робочий стіл. Носіть із собою, щоб крафтити з мережі.",
+  "item.horonet.tablet.tooltip": "Відкриває робочий стіл.",
+  "item.horonet.tablet.tooltip2": "Носіть із собою, щоб крафтити з мережі.",
   "horonet.desktop.title": "Робочий стіл",
   "horonet.desktop.app.home": "Робочий стіл",
   "horonet.desktop.app.cmd": "Командний рядок",

@@ -144,7 +144,7 @@ public class ScenarioScreen extends Screen {
         b.setMaxLength(ScenarioData.MAX_TARGET);
         b.setFilter(s -> s.matches("[A-Za-z0-9.-]*"));
         b.setValue(value);
-        b.setHint(Component.translatable("horonet.scenario.target_hint").withStyle(ChatFormatting.DARK_GRAY));
+        TextFit.hint(b, font, Component.translatable("horonet.scenario.target_hint").withStyle(ChatFormatting.DARK_GRAY));
         b.setEditable(data.owner());
         return addRenderableWidget(b);
     }
@@ -153,7 +153,7 @@ public class ScenarioScreen extends Screen {
         EditBox b = new EditBox(font, x, y, w, 16, Component.empty());
         b.setMaxLength(max);
         b.setValue(value);
-        b.setHint(Component.translatable(hint).withStyle(ChatFormatting.DARK_GRAY));
+        TextFit.hint(b, font, Component.translatable(hint).withStyle(ChatFormatting.DARK_GRAY));
         b.setEditable(data.owner());
         return addRenderableWidget(b);
     }
@@ -198,7 +198,7 @@ public class ScenarioScreen extends Screen {
                     rebuild();
                 });
         // WHEN
-        button(Component.translatable("horonet.scenario.trigger." + edit.trigger), x + 40, top + 56, r - x - 40, b -> {
+        button(Component.translatable("horonet.scenario.trigger." + edit.trigger), x + lab(), top + 56, r - x - lab(), b -> {
             pull();
             edit.trigger = (edit.trigger + (hasShiftDown() ? ScenarioData.TRIGGERS - 1 : 1)) % ScenarioData.TRIGGERS;
             rebuild();
@@ -206,26 +206,26 @@ public class ScenarioScreen extends Screen {
         int row1 = top + 78;
         int row2 = top + 98;
         switch (edit.trigger) {
-            case ScenarioData.T_INTERVAL -> secondsBox = number(x + 40, row1, 40, edit.tSeconds, 4);
+            case ScenarioData.T_INTERVAL -> secondsBox = number(x + lab(), row1, 40, edit.tSeconds, 4);
             case ScenarioData.T_SENSOR -> {
-                tTargetBox = target(x + 40, row1, r - x - 40, edit.tTarget);
-                button(Component.literal(CMP[edit.tCmp]), x + 40, row2, 26, b -> {
+                tTargetBox = target(x + lab(), row1, r - x - lab(), edit.tTarget);
+                button(Component.literal(CMP[edit.tCmp]), x + lab(), row2, 26, b -> {
                     pull();
                     edit.tCmp = (edit.tCmp + 1) % ScenarioData.CMPS;
                     rebuild();
                 });
-                valueBox = number(x + 70, row2, 26, edit.tValue, 2);
+                valueBox = number(x + lab() + 30, row2, 26, edit.tValue, 2);
             }
-            case ScenarioData.T_ACTIVE -> tTargetBox = target(x + 40, row1, r - x - 40, edit.tTarget);
+            case ScenarioData.T_ACTIVE -> tTargetBox = target(x + lab(), row1, r - x - lab(), edit.tTarget);
             case ScenarioData.T_BELOW, ScenarioData.T_ABOVE -> {
-                tTargetBox = target(x + 40, row1, r - x - 40 - 66, edit.tTarget);
+                tTargetBox = target(x + lab(), row1, r - x - lab() - 66, edit.tTarget);
                 countBox = number(r - 50, row1, 50, edit.tCount, 6);
                 hand(x + 22, row2, ScenarioPayloads.Edit.HAND_TRIGGER);
             }
             default -> { }
         }
         // THEN
-        button(Component.translatable("horonet.scenario.action." + edit.action), x + 40, top + 122, r - x - 40, b -> {
+        button(Component.translatable("horonet.scenario.action." + edit.action), x + lab(), top + 122, r - x - lab(), b -> {
             pull();
             edit.action = (edit.action + (hasShiftDown() ? ScenarioData.ACTIONS - 1 : 1)) % ScenarioData.ACTIONS;
             rebuild();
@@ -234,14 +234,14 @@ public class ScenarioScreen extends Screen {
         int arow2 = top + 164;
         switch (edit.action) {
             case ScenarioData.A_CONTROL -> {
-                aTargetBox = target(x + 40, arow1, r - x - 40, edit.aTarget);
-                commandBox = text(x + 40, arow2, r - x - 40, edit.aCommand, ScenarioData.MAX_COMMAND,
+                aTargetBox = target(x + lab(), arow1, r - x - lab(), edit.aTarget);
+                commandBox = text(x + lab(), arow2, r - x - lab(), edit.aCommand, ScenarioData.MAX_COMMAND,
                         "horonet.scenario.command_hint");
                 commandBox.setTooltip(Tooltip.create(Component.translatable("horonet.scenario.command_tip")));
             }
             case ScenarioData.A_MOVE -> {
-                int w = (r - x - 40 - 14) / 2;
-                fromBox = target(x + 40, arow1, w, edit.aFrom);
+                int w = (r - x - lab() - 14) / 2;
+                fromBox = target(x + lab(), arow1, w, edit.aFrom);
                 toBox = target(r - w, arow1, w, edit.aTo);
                 moveCountBox = number(r - 50, arow2, 50, edit.aCount, 6);
                 hand(x + 22, arow2, ScenarioPayloads.Edit.HAND_ACTION);
@@ -250,6 +250,9 @@ public class ScenarioScreen extends Screen {
             default -> { }
         }
         // bottom row
+        if (!data.owner()) {
+            return; // read-only: the bottom row shows why instead
+        }
         int bw = (r - x - 8) / 3;
         button(Component.translatable("horonet.scenario.save"), x, top + H - 24, bw, b -> send(ScenarioPayloads.Edit.SAVE));
         button(Component.translatable("horonet.scenario.run"), x + bw + 4, top + H - 24, bw, b -> send(ScenarioPayloads.Edit.RUN));
@@ -341,11 +344,14 @@ public class ScenarioScreen extends Screen {
         g.pose().scale(s, s, 1f);
         g.pose().translate(-width / 2f, -height / 2f, 0);
         super.render(g, mx, my, partial);
-        g.drawString(font, title, left + 8, top + 6, TEXT, false);
+        // title left, network right (before the IP / ? buttons); both give way instead of overlapping
         Component net = data.online() ? Component.translatable("horonet.scenario.network", data.name(), data.address())
                 : Component.translatable("horonet.scenario.no_network", data.name());
-        int nx = left + W - 46 - font.width(net);
-        g.drawString(font, net, Math.max(left + 8 + font.width(title) + 8, nx), top + 6, data.online() ? OK : BAD, false);
+        int room = W - 54;
+        int tw = Math.min(font.width(title), room / 2);
+        int nw = Math.min(font.width(net), room - tw - 8);
+        TextFit.draw(g, font, title, left + 8, top + 6, room - nw - 8, TEXT, false, mx, my);
+        TextFit.draw(g, font, net, left + W - 46 - nw, top + 6, nw, data.online() ? OK : BAD, false, mx, my);
         drawList(g, mx, my);
         drawEditor(g);
         g.pose().popPose();
@@ -365,10 +371,9 @@ public class ScenarioScreen extends Screen {
                     : d.statusCode == ScenarioData.S_WHEN || d.statusCode == ScenarioData.S_DO ? 0xFFD04030 : 0xFF3FBF50;
             g.fill(left + 10, y + 2, left + 14, y + 6, dot);
             String name = d.name.isEmpty() ? "#" + (i + 1) : d.name;
-            g.drawString(font, font.plainSubstrByWidth(name, LIST_W - 12), left + 18, y, TEXT, false);
-            g.drawString(font, font.plainSubstrByWidth(
-                            Component.translatable("horonet.scenario.trigger." + d.trigger).getString(), LIST_W - 12),
-                    left + 18, y + 9, GREY, false);
+            TextFit.draw(g, font, Component.literal(name), left + 18, y, LIST_W - 12, TEXT, false, mx, my);
+            TextFit.draw(g, font, Component.translatable("horonet.scenario.trigger." + d.trigger), left + 18, y + 9,
+                    LIST_W - 12, GREY, false, mx, my);
             y += 20;
         }
         if (list.isEmpty()) {
@@ -391,53 +396,59 @@ public class ScenarioScreen extends Screen {
             }
             return;
         }
-        g.drawString(font, Component.translatable("horonet.scenario.fired", edit.fired), x, top + 20, GREY, false);
-        g.drawString(font, Component.translatable("horonet.scenario.when"), x, top + 60, 0xFF3F6FB5, false);
+        TextFit.draw(g, font, Component.translatable("horonet.scenario.fired", edit.fired), x, top + 20, r - x, GREY, false);
+        label(g, "horonet.scenario.when", x, top + 60, lab() - 4, 0xFF3F6FB5);
         int row1 = top + 82;
         int row2 = top + 102;
         switch (edit.trigger) {
             case ScenarioData.T_INTERVAL -> {
-                g.drawString(font, Component.translatable("horonet.scenario.every"), x, row1, GREY, false);
-                g.drawString(font, Component.translatable("horonet.scenario.seconds"), x + 86, row1, GREY, false);
+                label(g, "horonet.scenario.every", x, row1, lab() - 4, GREY);
+                label(g, "horonet.scenario.seconds", x + lab() + 46, row1, r - x - lab() - 46, GREY);
             }
             case ScenarioData.T_SENSOR -> {
-                g.drawString(font, Component.translatable("horonet.scenario.sensor"), x, row1, GREY, false);
-                g.drawString(font, Component.translatable("horonet.scenario.value"), x, row2, GREY, false);
-                g.drawString(font, Component.translatable("horonet.scenario.value_range"), x + 100, row2, GREY, false);
+                label(g, "horonet.scenario.sensor", x, row1, lab() - 4, GREY);
+                label(g, "horonet.scenario.value", x, row2, lab() - 4, GREY);
+                label(g, "horonet.scenario.value_range", x + lab() + 60, row2, r - x - lab() - 60, GREY);
             }
             case ScenarioData.T_ACTIVE -> {
-                g.drawString(font, Component.translatable("horonet.scenario.sensor"), x, row1, GREY, false);
+                label(g, "horonet.scenario.sensor", x, row1, lab() - 4, GREY);
                 hint(g, x, row2, r - x, "horonet.scenario.hint.t" + edit.trigger);
             }
             case ScenarioData.T_BELOW, ScenarioData.T_ABOVE -> {
-                g.drawString(font, Component.translatable("horonet.scenario.storage"), x, row1, GREY, false);
+                label(g, "horonet.scenario.storage", x, row1, lab() - 4, GREY);
                 g.drawString(font, edit.trigger == ScenarioData.T_BELOW ? "<" : ">", r - 62, row1, TEXT, false);
-                drawItem(g, x, top + 97, edit.tItem);
+                drawItem(g, x, top + 97, edit.tItem, r - x - 44);
             }
             default -> hint(g, x, row1, r - x, "horonet.scenario.hint.t" + edit.trigger);
         }
-        g.drawString(font, Component.translatable("horonet.scenario.do"), x, top + 126, 0xFFB07000, false);
+        label(g, "horonet.scenario.do", x, top + 126, lab() - 4, 0xFFB07000);
         int arow1 = top + 148;
         int arow2 = top + 168;
         switch (edit.action) {
             case ScenarioData.A_CONTROL -> {
-                g.drawString(font, Component.translatable("horonet.scenario.device"), x, arow1, GREY, false);
-                g.drawString(font, Component.translatable("horonet.scenario.command"), x, arow2, GREY, false);
+                label(g, "horonet.scenario.device", x, arow1, lab() - 4, GREY);
+                label(g, "horonet.scenario.command", x, arow2, lab() - 4, GREY);
             }
             case ScenarioData.A_MOVE -> {
-                g.drawString(font, Component.translatable("horonet.scenario.from"), x, arow1, GREY, false);
-                int w = (r - x - 40 - 14) / 2;
-                g.drawString(font, "→", x + 40 + w + 3, arow1, TEXT, false);
+                label(g, "horonet.scenario.from", x, arow1, lab() - 4, GREY);
+                int w = (r - x - lab() - 14) / 2;
+                g.drawString(font, "→", x + lab() + w + 3, arow1, TEXT, false);
                 g.drawString(font, Component.translatable("horonet.scenario.max"), r - 50 - 4 - font.width(
                         Component.translatable("horonet.scenario.max")), arow2, GREY, false);
-                drawItem(g, x, top + 163, edit.aItem);
+                drawItem(g, x, top + 163, edit.aItem,
+                        r - 58 - font.width(Component.translatable("horonet.scenario.max")) - x - 44);
             }
             case ScenarioData.A_MESSAGE -> { }
             default -> hint(g, x, arow1, r - x, "horonet.scenario.hint.a" + edit.action);
         }
         drawStatus(g, x, top + 186, r - x);
         if (!data.owner()) {
-            g.drawString(font, Component.translatable("horonet.scenario.read_only"), x, top + H - 36, BAD, false);
+            // where Save / Run / Delete would be (they are not shown to other players)
+            List<net.minecraft.util.FormattedCharSequence> ro = font.split(
+                    Component.translatable("horonet.scenario.read_only"), r - x);
+            for (int i = 0; i < Math.min(2, ro.size()); i++) {
+                g.drawString(font, ro.get(i), x, top + H - 23 + i * 9, BAD, false);
+            }
         }
     }
 
@@ -456,7 +467,8 @@ public class ScenarioScreen extends Screen {
             color = edit.statusCode == ScenarioData.S_OK ? OK : BAD;
         }
         List<net.minecraft.util.FormattedCharSequence> lines = font.split(line, w);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+        int max = data.owner() ? 2 : 1; // read-only: the last row says so
+        for (int i = 0; i < Math.min(max, lines.size()); i++) {
             g.drawString(font, lines.get(i), x, y + i * 9, color, false);
         }
     }
@@ -470,6 +482,22 @@ public class ScenarioScreen extends Screen {
         return Component.translatable(key, arg);
     }
 
+    /** Captions left of the editor widgets share one column as wide as the longest of them. */
+    private static final String[] CAPTIONS = {"when", "do", "every", "sensor", "value", "storage", "device", "command",
+            "from"};
+
+    private int lab() {
+        int m = 0;
+        for (String k : CAPTIONS) {
+            m = Math.max(m, font.width(Component.translatable("horonet.scenario." + k)));
+        }
+        return Math.min(70, Math.max(40, m + 6));
+    }
+
+    private void label(GuiGraphics g, String key, int x, int y, int w, int color) {
+        TextFit.draw(g, font, Component.translatable(key), x, y, w, color, false);
+    }
+
     private void hint(GuiGraphics g, int x, int y, int w, String key) {
         for (var line : font.split(Component.translatable(key), w)) {
             g.drawString(font, line, x, y, GREY, false);
@@ -478,7 +506,7 @@ public class ScenarioScreen extends Screen {
     }
 
     /** An item slot with the chosen item (empty = any item). */
-    private void drawItem(GuiGraphics g, int x, int y, String id) {
+    private void drawItem(GuiGraphics g, int x, int y, String id, int labelW) {
         g.fill(x, y, x + 18, y + 18, 0xFF8B8B8B);
         g.fill(x + 1, y + 1, x + 17, y + 17, 0xFF373737);
         ResourceLocation rl = id.isEmpty() ? null : ResourceLocation.tryParse(id);
@@ -487,7 +515,7 @@ public class ScenarioScreen extends Screen {
             g.renderItem(st, x + 1, y + 1);
         }
         Component label = st.isEmpty() ? Component.translatable("horonet.scenario.item_any") : st.getHoverName();
-        g.drawString(font, font.plainSubstrByWidth(label.getString(), 90), x + 44, y + 5, TEXT, false);
+        TextFit.draw(g, font, label, x + 44, y + 5, labelW, TEXT, false);
     }
 
     // ------------------------------------------------------------------ input
@@ -513,9 +541,7 @@ public class ScenarioScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        boolean typing = getFocused() instanceof EditBox;
-        if (!typing && minecraft != null && minecraft.options.keyInventory.matches(key, scan)) {
-            onClose();
+        if (ScreenKeys.closeOnInventoryKey(this, key, scan, getFocused() instanceof EditBox)) {
             return true;
         }
         return super.keyPressed(key, scan, mods);

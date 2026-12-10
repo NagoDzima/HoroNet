@@ -732,8 +732,8 @@ public final class ScreenHandler {
             g.fill(m[0], top, m[0] + m[2], bottom, c);
             g.renderOutline(m[0], top, m[2], bottom - top, overTabs ? 0xFFFFE0A0 : 0x40FFFFFF);
             Component label = Component.translatable("horonet.dock.tabs");
-            g.drawString(mc.font, label, m[0] + (m[2] - mc.font.width(label)) / 2, top - 11,
-                    overTabs ? 0xFFFFE0A0 : 0xA0FFFFFF, true);
+            TextFit.drawCentered(g, mc.font, label, m[0], top - 11, m[2], overTabs ? 0xFFFFE0A0 : 0xA0FFFFFF, true,
+                    Integer.MIN_VALUE, Integer.MIN_VALUE);
         }
 
         // where it lands
@@ -754,17 +754,19 @@ public final class ScreenHandler {
         }
 
         // a small label that follows the cursor: what you are dragging, and how to cancel
-        Component title = tabTitle(s, pressPin);
+        Component title = TextFit.clip(mc.font, tabTitle(s, pressPin), Math.max(40, s.width / 2));
+        Component hint = !ok
+                ? Component.translatable("horonet.dock.no_room").withStyle(ChatFormatting.RED)
+                : Component.translatable("horonet.hint.cancel_drag");
+        hint = TextFit.clip(mc.font, hint, s.width - 8);
         int w = 24 + mc.font.width(title) + 4;
-        int gx = Math.min((int) curX + 8, s.width - w - 2);
+        // the hint line under the box is kept on screen too
+        int gx = Math.max(2, Math.min((int) curX + 8, s.width - Math.max(w, mc.font.width(hint) + 4) - 2));
         int gy = Math.min((int) curY + 6, s.height - 34);
         g.fill(gx, gy, gx + w, gy + 20, 0xC0101010);
         g.renderOutline(gx, gy, w, 20, ok ? 0xB0FFFFFF : 0xFFFF6060);
         g.renderItem(ClientPins.icon(pressPin), gx + 2, gy + 2);
         g.drawString(mc.font, title, gx + 22, gy + 6, 0xFFFFFFFF, true);
-        Component hint = !ok
-                ? Component.translatable("horonet.dock.no_room").withStyle(ChatFormatting.RED)
-                : Component.translatable("horonet.hint.cancel_drag");
         g.drawString(mc.font, hint, gx + 2, gy + 23, 0xFFB0B0B0, true);
     }
 
@@ -777,8 +779,8 @@ public final class ScreenHandler {
         if (hot) {
             g.renderOutline(x0, y0, x1 - x0, y1 - y0, 0x90FFFFFF);
         }
-        int lx = x0 + (x1 - x0 - mc.font.width(label)) / 2;
-        g.drawString(mc.font, label, lx, y0 - 11, hot ? 0xFFFFFFFF : 0xA0FFFFFF, true);
+        TextFit.drawCentered(g, mc.font, label, x0, y0 - 11, x1 - x0, hot ? 0xFFFFFFFF : 0xA0FFFFFF, true,
+                Integer.MIN_VALUE, Integer.MIN_VALUE);
     }
 
     private static void drawPinButton(GuiGraphics g, int[] r, boolean pinned, boolean hover) {

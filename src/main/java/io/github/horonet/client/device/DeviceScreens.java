@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
 /**
- * Client entry points for the Packet-Tracer-style device config screens (everything but PC / tablet).
+ * Client entry points for the device config screens (everything but PC / tablet).
  * Called on the client thread.
  */
 public final class DeviceScreens {
