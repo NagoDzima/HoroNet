@@ -172,8 +172,9 @@ Protocol `registrar("14")`.
   pattern's output (else inputs go back with ok = false), results + remaining items go to the CPU's job; if the CPU is
   unloaded it retries every 20 ticks, if the CPU is gone it spills into its grid or drops.
 - **Processing outputs return** two ways: (a) the CPU pulls awaited output items straight from the inventory the
-  provider faces (its capability on the facing side, then unsided, then bottom); (b) new arrivals of awaited items in
-  the grid above a per-key baseline (e.g. an import bus on the machine) are claimed by the job. Outputs that never come
+  provider faces (its capability on the facing side, then unsided, then bottom); (b) items of awaited kinds that import
+  buses store after the run was pushed are claimed by the job (`MeGrid.noteImported` / `claimImports`: each imported
+  item is claimed once; items a player inserts are never claimed). Outputs that never come
   back leave the job "waiting" (`why.waiting` / `why.lost`); cancelling returns what the job holds.
 - **Crafting CPU** (`me_crafting_cpu_1k|4k|16k|64k`: 1024 / 4096 / 16384 / 65536 bytes, 1–4 threads = parallel runs),
   one job each. The job's items live in the CPU block entity (NBT), so chunk unloads / restarts neither dupe nor lose
@@ -199,6 +200,5 @@ Protocol `registrar("14")`.
   item for 200 ticks per grid.
 - **Scenario**: action 6 "ME: craft items" (aTarget = controller, aItem from the hand, aCount); triggers "stock
   below / above" accept an ME controller (telemetry raw = stock).
-- Known gaps: the baseline claim (b) can also take items of the same kind a player inserts while the job waits;
-  no fluid patterns; one job per CPU (no multi-block CPU clusters); assemblers are not linked over the network
+- Known gaps: claim (b) does not check which machine an import bus faces; no fluid patterns; one job per CPU (no multi-block CPU clusters); assemblers are not linked over the network
   (adjacent only); the preview does not show per-step trees.

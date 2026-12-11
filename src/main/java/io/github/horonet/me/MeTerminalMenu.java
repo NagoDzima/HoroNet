@@ -198,7 +198,8 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
                 if (host instanceof TabletHost) {
                     return TabletHost.carries(player);
                 }
-                if (pc == null || !player.level().isLoaded(pc) || host.device() == null || host.device().isRemoved()) {
+                if (pc == null || host.device() == null || host.device().isRemoved()
+                        || host.device().getLevel() != player.level() || !player.level().isLoaded(pc)) {
                     return false;
                 }
                 double r = Config.SERVER.openRange.get() + 2;
@@ -642,7 +643,9 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
     }
 
     private static long available(ServerPlayer player, @Nullable MeGrid g, MeKey k) {
-        long n = g == null ? 0 : g.extract(k, Integer.MAX_VALUE, true);
+        // cached total, not a simulated extraction: up to 9 x 64 alternatives per fill would rescan every external
+        // inventory each time; the real extraction below takes only what is there
+        long n = g == null ? 0 : g.count(k);
         for (ItemStack s : player.getInventory().items) {
             if (k.matches(s)) {
                 n += s.getCount();

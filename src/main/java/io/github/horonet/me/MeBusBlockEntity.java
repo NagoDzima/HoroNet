@@ -240,6 +240,7 @@ public class MeBusBlockEntity extends MeDeviceBlockEntity implements MeUsable {
             }
             ItemStack rest = grid.insert(got, false);
             int stored = got.getCount() - rest.getCount();
+            grid.noteImported(MeKey.of(got), stored);
             moved += stored;
             budget -= stored;
             if (!rest.isEmpty()) {

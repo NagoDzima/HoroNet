@@ -134,6 +134,44 @@ public final class MeGrid {
         listeners.remove(l);
     }
 
+    /** Items an import bus stored (key -> [total imported, claimed up to]); lets crafting jobs claim only those. */
+    private final Map<MeKey, long[]> imports = new HashMap<>();
+
+    /** An import bus stored n of key. */
+    public void noteImported(@Nullable MeKey key, long n) {
+        if (key == null || n <= 0) {
+            return;
+        }
+        if (imports.size() > 4096 && !imports.containsKey(key)) {
+            imports.clear(); // counters restart; jobs see no new arrivals for one pass
+        }
+        imports.computeIfAbsent(key, k -> new long[2])[0] += n;
+    }
+
+    /** Monotonic count of key stored by import buses (since the grid exists). */
+    public long importedCount(MeKey key) {
+        long[] v = imports.get(key);
+        return v == null ? 0 : v[0];
+    }
+
+    /**
+     * Claims up to max imported items of key that arrived after {@code since} (an {@link #importedCount} value) and
+     * that no other claimer took yet; returns how many may be taken from storage.
+     */
+    public long claimImports(MeKey key, long since, long max) {
+        long[] v = imports.get(key);
+        if (v == null || max <= 0) {
+            return 0;
+        }
+        long from = Math.max(since, v[1]);
+        long n = Math.min(max, v[0] - from);
+        if (n <= 0) {
+            return 0;
+        }
+        v[1] = from + n;
+        return n;
+    }
+
     /** Sources must be rebuilt (a drive's cells changed, the controller's storage list changed). */
     public void markSourcesDirty() {
         sourcesDirty = true;

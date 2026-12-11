@@ -25,6 +25,9 @@ public final class CraftPlanner {
     public static final String ERR_CYCLE = "horonet.me.craft.err.cycle";
     public static final String ERR_NOT_CRAFTABLE = "horonet.me.craft.err.not_craftable";
     public static final int MAX_DEPTH = 48;
+    /** Caps runs of one step so that counts (runs x slot count x outputs) can never overflow a long. */
+    private static final long MAX_RUNS = 1L << 40;
+    private static final long MAX_SLOT_COUNT = 9L * 99;
 
     /** A finished plan. Steps are in dependency order (inputs before the things made from them). */
     public static final class Plan {
@@ -141,9 +144,15 @@ public final class CraftPlanner {
                     stack.pop();
                     continue;
                 }
-                long per = p.makes(f.key);
+                long per = Math.max(1, p.makes(f.key));
                 f.pattern = p;
                 f.times = (f.need + per - 1) / per;
+                if (f.times > MAX_RUNS / MAX_SLOT_COUNT) {
+                    // deep chains multiply counts (99 per level): stop before the numbers overflow
+                    plan.error = ERR_COMPLEX;
+                    stack.clear();
+                    break;
+                }
                 f.inputs = inputs(p, f.times);
                 f.expanded = true;
                 active.add(f.key);

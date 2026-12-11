@@ -379,7 +379,7 @@ public final class CraftJob {
             doneRuns++;
             for (Map.Entry<MeKey, Long> o : s.pattern.outputs.entrySet()) {
                 awaiting.merge(o.getKey(), o.getValue(), Long::sum);
-                baseline.putIfAbsent(o.getKey(), grid.count(o.getKey()));
+                baseline.putIfAbsent(o.getKey(), grid.importedCount(o.getKey()));
             }
             pullFrom.add(pp.getBlockPos());
             return "";
@@ -438,18 +438,22 @@ public final class CraftJob {
                 }
             }
         }
+        // only items stored by import buses count as arrivals (a player inserting the same item is not claimed),
+        // and each imported item is claimed by one job at most
         for (MeKey k : List.copyOf(awaiting.keySet())) {
-            long now = grid.count(k);
+            long now = grid.importedCount(k);
             long base = baseline.getOrDefault(k, now);
             if (now > base) {
-                long want = Math.min(now - base, awaiting.getOrDefault(k, 0L));
-                long got = grid.extract(k, want, false);
+                long want = grid.claimImports(k, base, awaiting.getOrDefault(k, 0L));
+                long got = want <= 0 ? 0 : grid.extract(k, want, false);
                 if (got > 0) {
                     add(k, got);
                     arrived(k, got);
                 }
             }
-            baseline.put(k, grid.count(k));
+            if (awaiting.containsKey(k)) {
+                baseline.put(k, grid.importedCount(k));
+            }
         }
         if (awaiting.isEmpty()) {
             pullFrom.clear();
