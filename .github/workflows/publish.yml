@@ -1,4 +1,4 @@
-name: Publish to Modrinth
+name: Publish to Modrinth and CurseForge
 
 # Runs on every push to main, but only uploads when mod_version in gradle.properties is a version
 # Modrinth does not have yet. So: bump mod_version + push = new Modrinth release; other pushes do nothing.
@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT_ID }}
+      # optional: set both to also publish on CurseForge (otherwise that step is skipped)
+      CURSEFORGE_PROJECT: ${{ vars.CURSEFORGE_PROJECT_ID }}
+      HAS_CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -141,3 +144,25 @@ jobs:
           dependencies: |
             jei(optional)
             emi(optional)
+
+      - name: Publish to CurseForge
+        if: steps.check.outputs.exists == 'false' && env.CURSEFORGE_PROJECT != '' && env.HAS_CURSEFORGE_TOKEN == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: build/libs/horonet-${{ steps.meta.outputs.version }}.jar
+          name: HoroNet ${{ steps.meta.outputs.version }}
+          version: ${{ steps.meta.outputs.version }}
+          version-type: ${{ steps.meta.outputs.type }}
+          changelog-file: CHANGELOG_SECTION.md
+          loaders: neoforge
+          game-versions: 1.21.1
+          java: 21
+          dependencies: |
+            jei(optional)
+            emi(optional)
+
+      - name: CurseForge not configured
+        if: steps.check.outputs.exists == 'false' && (env.CURSEFORGE_PROJECT == '' || env.HAS_CURSEFORGE_TOKEN != 'true')
+        run: echo "::notice::CurseForge skipped: set variable CURSEFORGE_PROJECT_ID and secret CURSEFORGE_TOKEN to enable it."
