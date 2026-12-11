@@ -106,8 +106,9 @@ public class ManualScreen extends Screen {
         chapters.add(new Chapter("storage", new ItemStack(HoroRegistry.STORAGE_INTERFACE.get()), 0xFF6B4A2B,
                 new String[] {"p1", "p2", "p3", "p4", "recipe:storage_interface", "recipe:terminal"}));
         chapters.add(new Chapter("me", new ItemStack(io.github.horonet.me.MeRegistry.CONTROLLER.get()), 0xFF00838F,
-                new String[] {"p1", "s1", "s2", "s3", "s4", "p2", "p3", "p4", "p5", "p6", "p7", "recipe:me_controller",
-                        "recipe:me_drive", "recipe:storage_cell_1k", "recipe:me_terminal", "recipe:me_import_bus"}));
+                new String[] {"p1", "s1", "s2", "s3", "s4", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "recipe:me_controller",
+                        "recipe:me_drive", "recipe:storage_cell_1k", "recipe:me_terminal", "recipe:me_import_bus", "recipe:blank_pattern",
+                        "recipe:me_pattern_provider", "recipe:me_assembler", "recipe:me_crafting_cpu_1k"}));
         chapters.add(new Chapter("sensors", new ItemStack(HoroRegistry.MOTION_SENSOR.get()), 0xFFB06A2A,
                 new String[] {"p1", "p2", "p3", "p4", "p5", "recipe:motion_sensor"}));
         chapters.add(new Chapter("scenarios", new ItemStack(HoroRegistry.SCENARIO.get()), 0xFFB07000,

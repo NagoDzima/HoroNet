@@ -54,6 +54,10 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
     /** Menu buttons. */
     public static final int BUTTON_CLEAR_GRID = 0;
     public static final int BUTTON_SETTINGS = 1;
+    /** Pattern mode of the crafting terminal (ME-2): off / on, wipe the pattern in the output slot. */
+    public static final int BUTTON_MODE_CRAFT = 2;
+    public static final int BUTTON_MODE_PATTERN = 3;
+    public static final int BUTTON_CLEAR_PATTERN = 4;
     /** Clicks per player per second before the rest are ignored. */
     public static final int MAX_CLICKS_PER_SECOND = 40;
     private static final int MAX_PENDING = 4096;
@@ -62,6 +66,9 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
     public static final int INV_END = 36;
     public static final int GRID_START = 36;
     public static final int RESULT = 45;
+    /** Crafting terminal only: blank patterns in, encoded pattern out (shown in pattern mode). */
+    public static final int PATTERN_IN = 46;
+    public static final int PATTERN_OUT = 47;
 
     /** Where a terminal gets its grid from (a block terminal, a PC or a tablet). Server only. */
     public interface Access {
@@ -87,6 +94,12 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
     private final Inventory inventory;
     public final TransientCraftingContainer craftSlots;
     public final ResultContainer resultSlots = new ResultContainer();
+    /** Pattern mode slots (0 blank patterns, 1 encoded pattern); given back to the player on close. */
+    public final net.minecraft.world.SimpleContainer patternSlots = new net.minecraft.world.SimpleContainer(2);
+    /** Pattern mode on (client: what the screen shows; server: set by the mode buttons). */
+    public boolean patternMode;
+    /** The pattern being drafted (client only). */
+    public final io.github.horonet.me.craft.PatternEncoding.Draft draft = new io.github.horonet.me.craft.PatternEncoding.Draft();
 
     // server
     @Nullable private final Access access;
@@ -219,10 +232,42 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
         if (crafting) {
             for (int r = 0; r < 3; r++) {
                 for (int c = 0; c < 3; c++) {
-                    addSlot(new Slot(craftSlots, c + r * 3, 26 + c * 18, 40 + r * 18));
+                    addSlot(new Slot(craftSlots, c + r * 3, 26 + c * 18, 40 + r * 18) {
+                        @Override
+                        public boolean isActive() {
+                            return !patternMode;
+                        }
+                    });
                 }
             }
             addSlot(new RefillResultSlot(inv.player, craftSlots, resultSlots, 0, 120, 58));
+            addSlot(new Slot(patternSlots, 0, 150, 40) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return io.github.horonet.me.craft.PatternEncoding.isBlank(stack);
+                }
+
+                @Override
+                public boolean isActive() {
+                    return patternMode;
+                }
+            });
+            addSlot(new Slot(patternSlots, 1, 150, 76) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return io.github.horonet.me.craft.PatternEncoding.isEncoded(stack);
+                }
+
+                @Override
+                public int getMaxStackSize() {
+                    return 1;
+                }
+
+                @Override
+                public boolean isActive() {
+                    return patternMode;
+                }
+            });
         }
     }
 
@@ -469,6 +514,11 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
         }
 
         @Override
+        public boolean isActive() {
+            return !patternMode;
+        }
+
+        @Override
         public void onTake(Player player, ItemStack stack) {
             MeKey[] before = new MeKey[9];
             for (int i = 0; i < 9; i++) {
@@ -517,6 +567,14 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
         }
         if (id == BUTTON_CLEAR_GRID && crafting) {
             returnGrid(sp, access.grid(sp));
+            return true;
+        }
+        if ((id == BUTTON_MODE_CRAFT || id == BUTTON_MODE_PATTERN) && crafting) {
+            patternMode = id == BUTTON_MODE_PATTERN;
+            return true;
+        }
+        if (id == BUTTON_CLEAR_PATTERN && crafting) {
+            io.github.horonet.me.craft.PatternEncoding.clear(this);
             return true;
         }
         if (id == BUTTON_SETTINGS && access.settingsPos() != null
@@ -619,6 +677,20 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
         if (!slot.hasItem()) {
             return ItemStack.EMPTY;
         }
+        if (index < INV_END && crafting && patternMode) {
+            // pattern mode: blank / encoded patterns go to their slot
+            ItemStack in = slot.getItem();
+            int to = io.github.horonet.me.craft.PatternEncoding.isBlank(in) ? PATTERN_IN
+                    : io.github.horonet.me.craft.PatternEncoding.isEncoded(in) ? PATTERN_OUT : -1;
+            if (to >= 0) {
+                ItemStack copy = in.copy();
+                if (!moveItemStackTo(in, to, to + 1, false)) {
+                    return ItemStack.EMPTY;
+                }
+                slot.setChanged();
+                return in.getCount() == copy.getCount() ? ItemStack.EMPTY : copy;
+            }
+        }
         if (index < INV_END) {
             // your inventory -> storage (server only; the client waits for the result)
             if (!(player instanceof ServerPlayer sp) || access == null) {
@@ -683,6 +755,13 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
             }
             if (crafting) {
                 returnGrid(sp, access == null ? null : access.grid(sp));
+                for (int i = 0; i < patternSlots.getContainerSize(); i++) {
+                    ItemStack s = patternSlots.removeItemNoUpdate(i);
+                    if (!s.isEmpty()) {
+                        sp.getInventory().placeItemBackInInventory(s);
+                    }
+                }
+                io.github.horonet.me.craft.PatternEncoding.forget(sp);
             }
             FLOOD.remove(sp.getUUID());
         }

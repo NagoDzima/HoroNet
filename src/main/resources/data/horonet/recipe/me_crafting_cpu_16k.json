@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IXI",
+    "QCQ",
+    "IRI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "Q": {
+      "item": "minecraft:quartz"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "X": {
+      "item": "horonet:storage_component_16k"
+    },
+    "C": {
+      "item": "horonet:me_crafting_cpu_4k"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "horonet:me_crafting_cpu_16k"
+  }
+}

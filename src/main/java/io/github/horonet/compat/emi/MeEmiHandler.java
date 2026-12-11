@@ -39,12 +39,22 @@ final class MeEmiHandler implements EmiRecipeHandler<MeTerminalMenu> {
 
     @Override
     public boolean supportsRecipe(EmiRecipe recipe) {
-        return recipe.getCategory() == VanillaEmiRecipeCategories.CRAFTING && recipe.supportsRecipeTree();
+        return recipe.supportsRecipeTree();
+    }
+
+    private static boolean isCrafting(EmiRecipe recipe) {
+        return recipe.getCategory() == VanillaEmiRecipeCategories.CRAFTING;
     }
 
     @Override
     public boolean canCraft(EmiRecipe recipe, EmiCraftContext<MeTerminalMenu> context) {
         if (!context.getScreenHandler().crafting) {
+            return false;
+        }
+        if (context.getScreenHandler().patternMode) {
+            return !recipe.getInputs().isEmpty() && !recipe.getOutputs().isEmpty();
+        }
+        if (!isCrafting(recipe)) {
             return false;
         }
         boolean[] ok = MeRecipeFill.coverage(context.getScreenHandler(), grid(recipe));
@@ -61,9 +71,41 @@ final class MeEmiHandler implements EmiRecipeHandler<MeTerminalMenu> {
         if (!canCraft(recipe, context)) {
             return false;
         }
+        MeTerminalMenu menu = context.getScreenHandler();
+        if (menu.patternMode) {
+            boolean crafting = isCrafting(recipe);
+            List<ItemStack> outs = new ArrayList<>();
+            for (EmiStack s : recipe.getOutputs()) {
+                if (!s.getItemStack().isEmpty()) {
+                    outs.add(s.getItemStack().copyWithCount((int) Math.max(1, Math.min(99, s.getAmount()))));
+                }
+            }
+            List<List<ItemStack>> in = crafting ? grid(recipe) : amounts(recipe);
+            MeRecipeFill.fillDraft(menu, in, outs, !crafting);
+            Minecraft.getInstance().setScreen(context.getScreen());
+            return true;
+        }
         MeRecipeFill.send(context.getScreenHandler(), grid(recipe), context.getAmount() > 1);
         Minecraft.getInstance().setScreen(context.getScreen());
         return true;
+    }
+
+    /** Processing inputs with their amounts (first alternative counts). */
+    private static List<List<ItemStack>> amounts(EmiRecipe recipe) {
+        List<List<ItemStack>> out = new ArrayList<>();
+        for (EmiIngredient ing : recipe.getInputs()) {
+            List<ItemStack> alts = new ArrayList<>();
+            for (EmiStack s : ing.getEmiStacks()) {
+                ItemStack is = s.getItemStack();
+                if (!is.isEmpty()) {
+                    alts.add(is.copyWithCount((int) Math.max(1, Math.min(99, ing.getAmount()))));
+                }
+            }
+            if (!alts.isEmpty()) {
+                out.add(alts);
+            }
+        }
+        return out;
     }
 
     private static List<List<ItemStack>> grid(EmiRecipe recipe) {

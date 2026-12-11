@@ -138,6 +138,7 @@ public final class MeRegistry {
         modBus.addListener(MeRegistry::tab);
         modBus.addListener(MeRegistry::capabilities);
         MeCli.register();
+        io.github.horonet.me.craft.CraftRegistry.register(modBus); // ME-2: autocrafting
     }
 
     private static void tab(BuildCreativeModeTabContentsEvent event) {

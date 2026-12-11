@@ -94,3 +94,10 @@ Iface tag: `ip` int, `prefix` int, `shutdown` bool, `dot1q` int (subs), `desc` s
   `types` / `cells` / `drives` / `members` int. Drive adds `priority` int, `cells` list {`slot` int, `item` id,
   `used` / `total` long, `types` int} (`item` absent = empty slot). Bus adds `filter` list of 9 item ids ("" =
   empty), `blacklist` / `craft` / `export` / `inventory` bool, `speed` int, `last` string.
+- ME-2 (autocrafting): controller adds `cpus` list (≤ 32) {`name` hostname, `bytes` long, `threads` int, `job`
+  compound when busy} and `patterns` int (craftable keys with patterns). `job` = {`id` int, `item` name, `amount`
+  long, `percent` int, `reason` / `detail` string (lang key `horonet.me.craft.why.*`, "" = running), `who` string,
+  `bytes` long, `rows` list (≤ 12) {`item` name, `held` / `todo` / `active` long}}. Crafting CPU adds `bytes`,
+  `threads`, `job`. Pattern provider adds `blocking` / `inventory` / `assembler` bool, `last` lang key
+  (`horonet.me.provider.last.*`), `patterns` list of strings ("C|P count x name"). Assembler adds `busy` /
+  `provider` bool, `making` name, `progress` int 0..100, `crafted` long.

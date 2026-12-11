@@ -59,6 +59,8 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
     public static final String ST_NOT_STORAGE = "horonet.scenario.status.not_storage";
     public static final String ST_NO_TARGET = "horonet.scenario.status.no_target";
     public static final String ST_NOT_SHARED = "horonet.scenario.status.not_shared";
+    public static final String ST_CRAFTING = "horonet.scenario.status.crafting";
+    public static final String ST_NOT_ME = "horonet.scenario.status.not_me";
 
     private final List<ScenarioData> scenarios = new ArrayList<>();
     /** "service scenario on|off": all rules. */
@@ -168,6 +170,7 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
             case ScenarioData.A_PULSE -> "pulse";
             case ScenarioData.A_ON -> "output on";
             case ScenarioData.A_OFF -> "output off";
+            case ScenarioData.A_ME_CRAFT -> "me craft " + s.aCount + " " + (s.aItem.isEmpty() ? "?" : s.aItem) + " @ " + s.aTarget;
             default -> "?";
         };
     }
@@ -266,7 +269,8 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
                     status(s, ScenarioData.S_WHEN, r.reason(), r.detail());
                     return null;
                 }
-                if (items && !(r.host() instanceof StorageInterfaceBlockEntity)) {
+                if (items && !(r.host() instanceof StorageInterfaceBlockEntity)
+                        && !(r.host() instanceof io.github.horonet.me.MeControllerBlockEntity)) {
                     status(s, ScenarioData.S_WHEN, ST_NOT_STORAGE, s.tTarget);
                     return null;
                 }
@@ -320,6 +324,7 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
                 }
             }
             case ScenarioData.A_MOVE -> move(sl, s);
+            case ScenarioData.A_ME_CRAFT -> meCraft(sl, s);
             case ScenarioData.A_MESSAGE -> {
                 Component msg = Component.translatable("horonet.scenario.message",
                         s.name.isEmpty() ? Component.literal(hostname()) : Component.literal(s.name), s.aText);
@@ -340,6 +345,39 @@ public class ScenarioBlockEntity extends NetDeviceBlockEntity {
         s.fired++;
         setChanged();
         updatePower();
+    }
+
+    /** "ME craft N of item": the controller is reached over the network like any explicit ME traffic. */
+    private void meCraft(ServerLevel sl, ScenarioData s) {
+        Item it = item(s.aItem);
+        if (s.aTarget.isEmpty() || it == null || it == net.minecraft.world.item.Items.AIR) {
+            status(s, ScenarioData.S_DO, ST_NO_TARGET, "");
+            return;
+        }
+        io.github.horonet.me.MeWorld.Link l = NetEngine.quietly(sl,
+                () -> io.github.horonet.me.MeWorld.link(sl, this, s.aTarget, true));
+        if (!l.ok()) {
+            status(s, ScenarioData.S_DO, l.reason().isEmpty() ? ST_NOT_ME : l.reason(), l.detail());
+            return;
+        }
+        io.github.horonet.me.MeGrid g = l.controller().grid();
+        io.github.horonet.me.MeKey key = io.github.horonet.me.MeKey.of(new net.minecraft.world.item.ItemStack(it));
+        if (io.github.horonet.me.craft.CraftService.running(g, key) != null) {
+            status(s, ScenarioData.S_OK, ST_CRAFTING, s.aItem);
+            return;
+        }
+        if (!io.github.horonet.me.craft.CraftService.INSTANCE.craftables(g).contains(key)) {
+            status(s, ScenarioData.S_DO, ST_FAILED, "no pattern");
+            return;
+        }
+        io.github.horonet.me.craft.CraftPlanner.Plan plan = io.github.horonet.me.craft.CraftService.planNow(g, key,
+                Math.max(1, Math.min(s.aCount, 100000)));
+        String err = io.github.horonet.me.craft.CraftService.start(g, plan, null, null, "rules " + hostname());
+        if (err.isEmpty()) {
+            status(s, ScenarioData.S_OK, ST_CRAFTING, s.aCount + " " + s.aItem);
+        } else {
+            status(s, ScenarioData.S_DO, ST_FAILED, io.github.horonet.me.craft.CraftCli.errText(err));
+        }
     }
 
     private static String trimPercent(String s) {

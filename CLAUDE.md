@@ -258,3 +258,22 @@
 - `client/ScreenKeys` — клавіша інвентаря закриває всі наші екрани (крім фокусу в полі/консолі); ManagerScreen — ванільно.
 - Згадки стороннього симулятора мереж прибрано з текстів, коду й документації.
 - Протокол не змінювався (`registrar("12")`). 0.14.1 у грі ще НЕ перевірена.
+
+## Стан на 0.15.0 (2026-12-11) — ME-сховище й автокрафт
+- Дизайн і «as built»: `docs/me-0.15.md` (розділи ME-1 / ME-2); команди й NBT — у `docs/commands-0.14.md`, `docs/sync-0.14.md`.
+  Протокол `registrar("14")`, `mod_version` 0.15.0.
+- **ME-1** (`me/`): `MeRegistry`, `MeGrid` (insert/extract simulate→commit), `MeWorld` (членство раз на 40 тіків),
+  `MeCells` (SavedData комірок), `MeDeviceBlockEntity` (база ME-пристроїв), термінали (`MeTerminalMenu`, клієнт
+  `client/me/MeTerminalScreen`), шини, `MeCli`, `MeHostLinks` (ПК/планшет → `me server`), `MeHooks` (місток до ME-2).
+- **ME-2** (`me/craft/`): `PatternData` (компонент `horonet:pattern`), `Pattern`, `PatternEncoding` (чернетка + Encode),
+  `PatternProviderBlockEntity`/`Menu`, `AssemblerBlockEntity`, `CraftingCpuBlockEntity` (тримає `CraftJob` з усіма
+  предметами в NBT), `CraftPlanner` (ітеративний DFS, ліміти `me.planMaxWork`/`me.planTickBudget`), `CraftService`
+  (реалізує `MeHooks.Crafting`: кеш craftables, черга планів, start/cancel, запити термінала), `CraftCli`, `CraftPayloads`,
+  `CraftRegistry`, `CraftBlocks`. Клієнт: `client/me/craft/` (екрани кількості, плану, завдань, постачальника),
+  `client/me/PatternPanel` (режим шаблонів у терміналі крафту), `client/device/CraftPages` (вкладка «Крафт» контролера,
+  сторінки постачальника/збирача/процесора); JEI `MePatternHandler` (універсальний) + режим шаблонів у `MeTransferHandler`/`MeEmiHandler`.
+- Повернення результатів обробки: процесор забирає очікувані предмети з машини перед постачальником або «привласнює»
+  нові надходження цих предметів у сітку понад базову кількість (шина імпорту).
+- Сценарії: дія 6 `A_ME_CRAFT`; тригери запасу приймають ME-контролер. Шина експорту `craft on` → `requestCraft`.
+- Текстури/моделі/рецепти — генератори `tools/textures/`; lang — у справжніх файлах + копії `lang-src/me1.*`, `me2.*`.
+- 0.15.0 у грі ще НЕ перевірена (зібрано без помилок). Не запушено.

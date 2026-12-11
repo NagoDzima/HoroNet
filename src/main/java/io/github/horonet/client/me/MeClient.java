@@ -23,6 +23,8 @@ public final class MeClient {
             event.register(MeRegistry.TERMINAL_MENU.get(), MeTerminalScreen::new);
             event.register(MeRegistry.DRIVE_MENU.get(), MeDriveScreen::new);
             event.register(MeRegistry.BUS_MENU.get(), MeBusScreen::new);
+            event.register(io.github.horonet.me.craft.CraftRegistry.PROVIDER_MENU.get(),
+                    io.github.horonet.client.me.craft.PatternProviderScreen::new);
         });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
                 event.registerBlockEntityRenderer(MeRegistry.DRIVE_BE.get(), MeDriveRenderer::new));

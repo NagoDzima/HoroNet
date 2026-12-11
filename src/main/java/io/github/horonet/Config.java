@@ -79,6 +79,9 @@ public final class Config {
         public final ModConfigSpec.DoubleValue openRange;
         public final ModConfigSpec.IntValue meBusInterval;
         public final ModConfigSpec.IntValue meBusItems;
+        public final ModConfigSpec.IntValue meAssemblerTicks;
+        public final ModConfigSpec.IntValue mePlanMaxWork;
+        public final ModConfigSpec.IntValue mePlanTickBudget;
 
         Server(ModConfigSpec.Builder b) {
             b.push("sharing");
@@ -124,6 +127,12 @@ public final class Config {
                     .defineInRange("busInterval", 20, 5, 200);
             meBusItems = b.comment("Default number of items an ME bus moves per operation (changeable per bus up to 64).")
                     .defineInRange("busItems", 8, 1, 64);
+            meAssemblerTicks = b.comment("Ticks an ME assembler needs for one crafting run.")
+                    .defineInRange("assemblerTicks", 8, 1, 200);
+            mePlanMaxWork = b.comment("Crafting plans larger than this many steps fail as \"too complex\".")
+                    .defineInRange("planMaxWork", 16384, 256, 262144);
+            mePlanTickBudget = b.comment("Planning steps per server tick for crafting previews (all players together).")
+                    .defineInRange("planTickBudget", 2048, 64, 65536);
             b.pop();
         }
     }

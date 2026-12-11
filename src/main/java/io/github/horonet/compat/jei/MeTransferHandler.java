@@ -60,6 +60,12 @@ final class MeTransferHandler implements IRecipeTransferHandler<MeTerminalMenu, 
         }
         int width = recipe.value() instanceof net.minecraft.world.item.crafting.ShapedRecipe sr ? sr.getWidth() : 3;
         List<List<ItemStack>> grid = MeRecipeFill.toGrid(inputs, width);
+        if (menu.patternMode) {
+            if (doTransfer) {
+                MeRecipeFill.fillDraft(menu, grid, List.of(), false);
+            }
+            return null;
+        }
         boolean[] ok = MeRecipeFill.coverage(menu, grid);
         List<IRecipeSlotView> missing = new ArrayList<>();
         if (slots.size() == 9) {

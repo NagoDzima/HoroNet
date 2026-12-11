@@ -23,7 +23,10 @@ DIRECTIONAL = ["storage_interface", "activator"]
 ME_SIMPLE = ["me_controller", "me_terminal", "me_crafting_terminal"]
 ME_DIRECTIONAL = ["me_drive", "me_import_bus", "me_export_bus"]
 ME_TIERS = ["1k", "4k", "16k", "64k"]
-ALL_BLOCKS = OLD + NEW_SIMPLE + DIRECTIONAL + ["cable"] + ME_SIMPLE + ME_DIRECTIONAL
+# ME-2 autocrafting: assembler and CPUs are plain cubes with one side texture, the provider faces like a bus
+ME_CRAFT_PLAIN = ["me_assembler"] + ["me_crafting_cpu_" + t for t in ME_TIERS]
+ME_DIRECTIONAL = ME_DIRECTIONAL + ["me_pattern_provider"]
+ALL_BLOCKS = OLD + NEW_SIMPLE + DIRECTIONAL + ["cable"] + ME_SIMPLE + ME_DIRECTIONAL + ME_CRAFT_PLAIN
 
 
 def write(path, obj):
@@ -80,7 +83,15 @@ def me_blocks():
         })
         blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
         item_model(b, {"parent": f"{NS}:block/{b}"})
-    for i in ["storage_cell_" + t for t in ME_TIERS] + ["storage_component_" + t for t in ME_TIERS]:
+    for b in ME_CRAFT_PLAIN:
+        block_model(b, {
+            "parent": "minecraft:block/cube_bottom_top",
+            "textures": {"top": tex("me_top"), "bottom": tex("me_top"), "side": tex(b + "_side")},
+        })
+        blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
+        item_model(b, {"parent": f"{NS}:block/{b}"})
+    for i in (["storage_cell_" + t for t in ME_TIERS] + ["storage_component_" + t for t in ME_TIERS]
+              + ["blank_pattern", "pattern"]):
         item_model(i, {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{i}"}})
 
 
@@ -223,6 +234,14 @@ def me_recipes():
     shaped("me_crafting_terminal", ["T", "W"], {"T": hn("me_terminal"), "W": mc("crafting_table")})
     shaped("me_import_bus", ["IQI", "RHR"], {"I": I, "Q": Q, "R": R, "H": mc("hopper")})
     shaped("me_export_bus", ["IQI", "RPR"], {"I": I, "Q": Q, "R": R, "P": mc("piston")})
+    # ME-2 autocrafting
+    shaped("blank_pattern", ["GQG", "QRQ", "III"], {"G": mc("glass_pane"), "Q": Q, "R": R, "I": I}, count=2)
+    shaped("me_pattern_provider", ["ICI", "WXW", "ICI"], {"I": I, "C": C, "W": mc("crafting_table"), "X": mc("chest")})
+    shaped("me_assembler", ["IQI", "WRW", "IQI"], {"I": I, "Q": Q, "W": mc("crafting_table"), "R": R})
+    shaped("me_crafting_cpu_1k", ["IQI", "QXQ", "IRI"], {"I": I, "Q": Q, "R": R, "X": hn("storage_component_1k")})
+    for prev, t in (("1k", "4k"), ("4k", "16k"), ("16k", "64k")):
+        shaped("me_crafting_cpu_" + t, ["IXI", "QCQ", "IRI"],
+               {"I": I, "Q": Q, "R": R, "X": hn("storage_component_" + t), "C": hn("me_crafting_cpu_" + prev)})
 
 
 def tags():

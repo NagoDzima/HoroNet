@@ -12,8 +12,9 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("13");
+        PayloadRegistrar registrar = event.registrar("14");
         io.github.horonet.me.MePayloads.register(registrar);
+        io.github.horonet.me.craft.CraftPayloads.register(registrar);
 
         // Client handlers live in client-only classes; a lambda body is only linked when it
         // actually runs, which never happens on a dedicated server.

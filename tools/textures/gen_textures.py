@@ -682,6 +682,96 @@ def me_all():
     me_items()
 
 
+# ---------------------------------------------------------------------------------------------------- ME autocrafting (0.15, ME-2)
+
+CPU_COLORS = {"1k": hexc("e8e8e8"), "4k": hexc("c86ad8"), "16k": hexc("6ad8e8"), "64k": hexc("e8c86a")}
+
+
+def me_pattern_provider():
+    front = Canvas()
+    frame(front, ME)
+    recess(front, 2, 2, 13, 13)
+    # a 3x3 grid of pattern cards
+    for gy in range(3):
+        for gx in range(3):
+            x, y = 3 + gx * 4, 3 + gy * 4
+            front.rect(x, y, x + 2, y + 2, ME_D)
+            front.px(x + 1, y + 1, ME_HI)
+    front.save(os.path.join(BLOCK, "me_pattern_provider_front.png"))
+    side = Canvas()
+    frame(side, ME)
+    recess(side, 3, 3, 12, 12)
+    for y in (5, 8, 11):
+        side.rect(5, y - 1, 10, y - 1, ME_D)
+    side.px(7, 6, ME)
+    side.px(8, 9, ME)
+    side.save(os.path.join(BLOCK, "me_pattern_provider_side.png"))
+    back = Canvas()
+    frame(back, ME)
+    recess(back, 3, 4, 12, 10)
+    port(back, 6, 6)
+    back.save(os.path.join(BLOCK, "me_pattern_provider_back.png"))
+
+
+def me_assembler():
+    n = 6
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        frame(c, ME)
+        recess(c, 2, 2, 13, 13, SCREEN)
+        # a rotating arm over a small work plate
+        c.rect(5, 9, 10, 11, hexc("8a6a3a"))
+        c.rect(6, 9, 9, 9, hexc("c8a060"))
+        arm = [(7, 4), (9, 5), (10, 7), (9, 8), (6, 8), (5, 6)][f]
+        c.rect(7, 6, 8, 7, M)
+        c.rect(arm[0], arm[1], arm[0] + 1, arm[1], ME_HI)
+        c.px(12, 3, GREEN if f % 2 == 0 else GREEN_D)
+    c.save(os.path.join(BLOCK, "me_assembler_side.png"), frametime=4)
+
+
+def me_crafting_cpu(tier, col):
+    n = 4
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        frame(c, ME)
+        recess(c, 3, 3, 12, 12)
+        c.rect(5, 5, 10, 10, hexc("2f6a3a"))
+        c.rect(6, 6, 9, 9, col)
+        c.px(6 + f % 4, 6, W)
+        for k in (5, 7, 9):
+            c.px(k, 4, G)
+            c.px(k, 11, G)
+            c.px(4, k, G)
+            c.px(11, k, G)
+        c.rect(2, 14, 5, 14, col)
+    c.save(os.path.join(BLOCK, "me_crafting_cpu_" + tier + "_side.png"), frametime=6)
+
+
+def me_pattern_items():
+    for name, lit in (("blank_pattern", False), ("pattern", True)):
+        c = Canvas(fill=CLEAR)
+        c.rect(3, 2, 12, 13, hexc("2a3540"))
+        c.rect(3, 2, 12, 2, ME_D)
+        c.rect(3, 13, 12, 13, K)
+        c.rect(4, 3, 11, 12, hexc("34505a"))
+        for gy in range(3):
+            for gx in range(3):
+                x, y = 5 + gx * 2, 5 + gy * 2
+                c.px(x, y, (ME_HI if (gx + gy) % 2 == 0 else ME) if lit else ME_D)
+        c.rect(5, 11, 10, 11, G if lit else D)
+        c.save(os.path.join(ITEM, name + ".png"))
+
+
+def me_craft_all():
+    me_pattern_provider()
+    me_assembler()
+    for tier, col in CPU_COLORS.items():
+        me_crafting_cpu(tier, col)
+    me_pattern_items()
+
+
 if __name__ == "__main__":
     os.makedirs(BLOCK, exist_ok=True)
     os.makedirs(ITEM, exist_ok=True)
@@ -696,4 +786,5 @@ if __name__ == "__main__":
     tablet()
     cable_item()
     me_all()
+    me_craft_all()
     print("textures written to", TEX)

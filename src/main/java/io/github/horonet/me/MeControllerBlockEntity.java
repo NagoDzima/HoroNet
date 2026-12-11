@@ -328,6 +328,7 @@ public class MeControllerBlockEntity extends MeDeviceBlockEntity {
         me.putInt("cells", g.cells());
         me.putInt("drives", g.members(io.github.horonet.net.Kind.ME_DRIVE).size());
         me.putInt("members", g.members(null).size());
+        io.github.horonet.me.craft.CraftService.writeController(this, me);
     }
 
     /** "show me status" (English, CLI). */
@@ -344,7 +345,7 @@ public class MeControllerBlockEntity extends MeDeviceBlockEntity {
         out.add("Stored ........... " + g.types() + " types, " + g.countItem(null) + " items");
         out.add("Access ........... owner " + (ownerName().isEmpty() ? "-" : ownerName())
                 + (allowed.isEmpty() ? "" : ", allowed: " + String.join(", ", allowed)));
-        out.add("CPUs / jobs ...... " + g.members(io.github.horonet.net.Kind.ME_CRAFTING_CPU).size() + " / -");
+        out.add("CPUs / jobs ...... " + io.github.horonet.me.craft.CraftService.cpuSummary(g));
         out.add("External storages (" + externals.size() + "):");
         for (External e : externals) {
             StorageInterfaceBlockEntity si = e.resolved();

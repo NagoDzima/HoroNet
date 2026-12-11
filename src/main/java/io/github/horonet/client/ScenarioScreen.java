@@ -247,6 +247,11 @@ public class ScenarioScreen extends Screen {
                 hand(x + 22, arow2, ScenarioPayloads.Edit.HAND_ACTION);
             }
             case ScenarioData.A_MESSAGE -> textBox = text(x, arow1, r - x, edit.aText, 64, "horonet.scenario.text_hint");
+            case ScenarioData.A_ME_CRAFT -> {
+                aTargetBox = target(x + lab(), arow1, r - x - lab(), edit.aTarget);
+                moveCountBox = number(r - 50, arow2, 50, edit.aCount, 6);
+                hand(x + 22, arow2, ScenarioPayloads.Edit.HAND_ACTION);
+            }
             default -> { }
         }
         // bottom row
@@ -439,6 +444,12 @@ public class ScenarioScreen extends Screen {
                         r - 58 - font.width(Component.translatable("horonet.scenario.max")) - x - 44);
             }
             case ScenarioData.A_MESSAGE -> { }
+            case ScenarioData.A_ME_CRAFT -> {
+                label(g, "horonet.scenario.me_server", x, arow1, lab() - 4, GREY);
+                Component n = Component.translatable("horonet.scenario.amount");
+                g.drawString(font, n, r - 50 - 4 - font.width(n), arow2, GREY, false);
+                drawItem(g, x, top + 163, edit.aItem, r - 58 - font.width(n) - x - 44);
+            }
             default -> hint(g, x, arow1, r - x, "horonet.scenario.hint.a" + edit.action);
         }
         drawStatus(g, x, top + 186, r - x);

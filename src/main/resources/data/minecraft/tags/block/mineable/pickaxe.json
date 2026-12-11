@@ -27,6 +27,12 @@
     "horonet:me_crafting_terminal",
     "horonet:me_drive",
     "horonet:me_import_bus",
-    "horonet:me_export_bus"
+    "horonet:me_export_bus",
+    "horonet:me_pattern_provider",
+    "horonet:me_assembler",
+    "horonet:me_crafting_cpu_1k",
+    "horonet:me_crafting_cpu_4k",
+    "horonet:me_crafting_cpu_16k",
+    "horonet:me_crafting_cpu_64k"
   ]
 }

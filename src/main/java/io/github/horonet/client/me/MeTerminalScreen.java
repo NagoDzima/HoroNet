@@ -53,6 +53,14 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
     private Button syncButton;
     private Button settingsButton;
     private Button clearButton;
+    // ME-2: crafting jobs + pattern mode of the crafting terminal
+    private Button jobsButton;
+    private Button modeButton;
+    private Button encodeButton;
+    private Button wipeButton;
+    private Button typeButton;
+    private Button substButton;
+    private PatternPanel patterns;
     private List<MeClientList.Item> view = List.of();
     private int viewVersion = -1;
     private String viewQuery = "";
@@ -95,7 +103,7 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         placeSlots();
 
         String old = search == null ? "" : search.getValue();
-        int buttons = 4 * 16 + 3 * 2; // sort, direction, sync, settings (hidden when not available)
+        int buttons = 5 * 16 + 4 * 2; // jobs, sort, direction, sync, settings (hidden when not available)
         int searchW = imageWidth - 16 - buttons - 4;
         search = new EditBox(font, leftPos + 8, topPos + 18, searchW, 12, Component.translatable("horonet.me.term.search"));
         search.setMaxLength(64);
@@ -105,6 +113,11 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         search.setTooltip(Tooltip.create(Component.translatable("horonet.me.term.search_help")));
         addRenderableWidget(search);
         int bx = leftPos + 8 + searchW + 4;
+        jobsButton = addRenderableWidget(Button.builder(Component.literal("⚒"),
+                        b -> io.github.horonet.client.me.craft.CraftClient.openJobs(this, menu))
+                .bounds(bx, topPos + 17, 16, 14)
+                .tooltip(Tooltip.create(Component.translatable("horonet.me.term.jobs"))).build());
+        bx += 18;
         sortButton = addRenderableWidget(Button.builder(Component.literal(sortLabel()), b -> {
             sortMode = (sortMode + 1) % 3;
             b.setMessage(Component.literal(sortLabel()));
@@ -127,13 +140,71 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
                 .tooltip(Tooltip.create(Component.translatable("horonet.me.term.settings"))).build());
         settingsButton.visible = settingsShown();
         clearButton = null;
+        modeButton = encodeButton = wipeButton = typeButton = substButton = null;
+        if (patterns == null) {
+            patterns = new PatternPanel(menu);
+        }
         if (menu.crafting) {
-            clearButton = addRenderableWidget(Button.builder(Component.literal("×"),
-                            b -> clickButton(MeTerminalMenu.BUTTON_CLEAR_GRID))
-                    .bounds(leftPos + 8, topPos + gridBottom() + 6, 12, 12)
-                    .tooltip(Tooltip.create(Component.translatable("horonet.me.term.clear_grid"))).build());
+            int gb = topPos + gridBottom();
+            clearButton = addRenderableWidget(Button.builder(Component.literal("×"), b -> {
+                        if (menu.patternMode) {
+                            menu.draft.clear();
+                        } else {
+                            clickButton(MeTerminalMenu.BUTTON_CLEAR_GRID);
+                        }
+                    })
+                    .bounds(leftPos + 8, gb + 6, 12, 12).build());
+            typeButton = addRenderableWidget(Button.builder(Component.empty(), b -> {
+                menu.draft.processing = !menu.draft.processing;
+                if (!menu.draft.processing) {
+                    for (int i = 0; i < 9; i++) {
+                        if (!menu.draft.inputs[i].isEmpty()) {
+                            menu.draft.inputs[i] = menu.draft.inputs[i].copyWithCount(1);
+                        }
+                    }
+                }
+            }).bounds(leftPos + 8, gb + 22, 12, 12).build());
+            substButton = addRenderableWidget(Button.builder(Component.empty(),
+                    b -> menu.draft.substitutes = !menu.draft.substitutes).bounds(leftPos + 8, gb + 38, 12, 12).build());
+            modeButton = addRenderableWidget(Button.builder(Component.literal("✎"), b -> {
+                menu.patternMode = !menu.patternMode;
+                clickButton(menu.patternMode ? MeTerminalMenu.BUTTON_MODE_PATTERN : MeTerminalMenu.BUTTON_MODE_CRAFT);
+                refreshPatternButtons();
+            }).bounds(leftPos + 172, gb + 5, 14, 14).build());
+            encodeButton = addRenderableWidget(Button.builder(Component.literal("▼"), b -> patterns.encode())
+                    .bounds(leftPos + 151, gb + 24, 16, 14)
+                    .tooltip(Tooltip.create(Component.translatable("horonet.me.term.encode"))).build());
+            wipeButton = addRenderableWidget(Button.builder(Component.literal("↺"),
+                            b -> clickButton(MeTerminalMenu.BUTTON_CLEAR_PATTERN))
+                    .bounds(leftPos + 172, gb + 42, 14, 14)
+                    .tooltip(Tooltip.create(Component.translatable("horonet.me.term.wipe_pattern"))).build());
+            refreshPatternButtons();
         }
     }
+
+    /** Labels / visibility of the crafting-area buttons for the current mode. */
+    private void refreshPatternButtons() {
+        if (!menu.crafting || clearButton == null) {
+            return;
+        }
+        boolean pm = menu.patternMode;
+        clearButton.setTooltip(Tooltip.create(Component.translatable(pm ? "horonet.me.term.clear_draft"
+                : "horonet.me.term.clear_grid")));
+        typeButton.visible = pm;
+        typeButton.setMessage(Component.literal(menu.draft.processing ? "P" : "C"));
+        typeButton.setTooltip(Tooltip.create(Component.translatable(menu.draft.processing
+                ? "horonet.me.term.type_processing" : "horonet.me.term.type_crafting")));
+        substButton.visible = pm && !menu.draft.processing;
+        substButton.setMessage(Component.literal("S").withStyle(menu.draft.substitutes
+                ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+        substButton.setTooltip(Tooltip.create(Component.translatable(menu.draft.substitutes
+                ? "horonet.me.term.subst_on" : "horonet.me.term.subst_off")));
+        encodeButton.visible = pm;
+        wipeButton.visible = pm;
+        modeButton.setTooltip(Tooltip.create(Component.translatable(pm ? "horonet.me.term.mode_craft"
+                : "horonet.me.term.mode_pattern")));
+    }
+
 
     private boolean settingsShown() {
         return menu.info.getBoolean("settings");
@@ -178,9 +249,12 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
                 int g = i - MeTerminalMenu.GRID_START;
                 x = 30 + (g % 3) * 18;
                 y = gridBottom() + 5 + (g / 3) * 18;
-            } else {
+            } else if (i == MeTerminalMenu.RESULT) {
                 x = 124;
                 y = gridBottom() + 23;
+            } else {
+                x = 150;
+                y = gridBottom() + (i == MeTerminalMenu.PATTERN_IN ? 5 : 41);
             }
             ((SlotAccessor) s).horonet$setX(x + 1);
             ((SlotAccessor) s).horonet$setY(y + 1);
@@ -281,6 +355,10 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         if (settingsButton != null) {
             settingsButton.visible = settingsShown();
         }
+        if (jobsButton != null) {
+            jobsButton.active = menu.info.getBoolean("online");
+        }
+        refreshPatternButtons();
         if (sync && search != null && !search.getValue().equals(lastPushed)) {
             lastPushed = search.getValue();
             MeClient.pushSearch(lastPushed);
@@ -309,9 +387,13 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         g.fill(x0 + BAR_X + 1, y0 + GRID_Y + ty + 1, x0 + BAR_X + 11, y0 + GRID_Y + ty + thumbH - 1, thumb);
         // real slots (player inventory, crafting)
         for (Slot s : menu.slots) {
-            slotBg(g, x0 + s.x - 1, y0 + s.y - 1);
+            if (s.isActive()) {
+                slotBg(g, x0 + s.x - 1, y0 + s.y - 1);
+            }
         }
-        if (menu.crafting) {
+        if (menu.crafting && menu.patternMode) {
+            patterns.render(g, font, x0, y0 + gridBottom());
+        } else if (menu.crafting) {
             int ay = y0 + gridBottom() + 5 + 18;
             g.drawString(font, "→", x0 + 92 + 4, ay + 5, 0xFF404040, false);
         }
@@ -329,6 +411,10 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
                 g.renderItem(it.key().view(), ix, iy);
                 String n = it.count() > 0 ? MeClient.shortCount(it.count()) : "+";
                 smallText(g, n, ix + 16, iy + 12, it.count() > 0 ? 0xFFFFFFFF : 0xFF9FE6FF);
+                if (it.craftable() && it.count() > 0) {
+                    // craftable marker: a small "+" in the top-left corner
+                    smallText(g, "+", ix + 4, iy - 1, 0xFF9FE6FF);
+                }
             }
         }
         // hover highlight over the virtual grid
@@ -359,7 +445,7 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         g.pose().popPose();
     }
 
-    static void panel(GuiGraphics g, int x, int y, int w, int h) {
+    public static void panel(GuiGraphics g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, 0xFF000000);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFC6C6C6);
         g.fill(x + 1, y + 1, x + w - 2, y + 2, 0xFFFFFFFF);
@@ -368,7 +454,7 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         g.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, 0xFF555555);
     }
 
-    static void slotBg(GuiGraphics g, int x, int y) {
+    public static void slotBg(GuiGraphics g, int x, int y) {
         g.fill(x, y, x + 18, y + 18, 0xFF8B8B8B);
         g.fill(x, y, x + 17, y + 1, 0xFF373737);
         g.fill(x, y, x + 1, y + 17, 0xFF373737);
@@ -406,6 +492,9 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
                 lines.add(Component.translatable("horonet.me.term.craftable").withStyle(ChatFormatting.AQUA));
             }
             g.renderTooltip(font, lines, Optional.empty(), it.key().view(), mx, my);
+        } else if (menu.crafting && menu.patternMode && menu.getCarried().isEmpty()
+                && patterns.hovered(mx - leftPos, my - topPos - gridBottom()) != null) {
+            g.renderTooltip(font, patterns.hovered(mx - leftPos, my - topPos - gridBottom()), mx, my);
         } else {
             renderTooltip(g, mx, my);
             if (!menu.info.getBoolean("online") || menu.info.isEmpty()) {
@@ -430,6 +519,14 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
             search.setFocused(true);
             return true;
         }
+        if (menu.crafting && menu.patternMode) {
+            int cell = patterns.cellAt(mx - leftPos, my - topPos - gridBottom());
+            if (cell >= 0 && (button == 0 || button == 1)) {
+                patterns.click(cell, button, menu.getCarried());
+                swallowRelease = true;
+                return true;
+            }
+        }
         if (overBar(mx, my) && button == 0) {
             draggingBar = true;
             dragBar(my);
@@ -452,6 +549,10 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
             }
             if (action == MeTerminalMenu.CLICK_SHIFT && !menu.getCarried().isEmpty()) {
                 action = MeTerminalMenu.CLICK_LEFT;
+            }
+            if (it != null && it.craftable() && it.count() <= 0 && menu.getCarried().isEmpty()
+                    && (action == MeTerminalMenu.CLICK_LEFT || action == MeTerminalMenu.CLICK_SHIFT)) {
+                action = MeTerminalMenu.CLICK_MIDDLE; // nothing stored: a click on a craftable entry orders it
             }
             if (it == null && (menu.getCarried().isEmpty() || action == MeTerminalMenu.CLICK_MIDDLE)) {
                 return true;
@@ -500,6 +601,13 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
         if (overGrid(mx, my) || overBar(mx, my)) {
             scroll = Mth.clamp(scroll - (int) Math.signum(sy), 0, maxScroll());
             return true;
+        }
+        if (menu.crafting && menu.patternMode) {
+            int cell = patterns.cellAt(mx - leftPos, my - topPos - gridBottom());
+            if (cell >= 0) {
+                patterns.scroll(cell, sy);
+                return true;
+            }
         }
         return super.mouseScrolled(mx, my, sx, sy);
     }

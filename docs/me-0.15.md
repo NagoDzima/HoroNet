@@ -149,3 +149,56 @@ All in `io.github.horonet.me`, server thread only.
 - Terminal: `MeTerminalMenu.CLICK_MIDDLE` goes to `openCraftDialog`; `MeTerminalMenu.grid()` is the grid the menu
   uses. Guide: the contents page of `ManualScreen` is full; ME-2 should add tokens to chapter `me` (or make the
   contents page scroll) instead of new chapters.
+
+### ME-2 as built (autocrafting)
+Package `io.github.horonet.me.craft` (server) and `client/me/craft`, `client/me/PatternPanel`, `client/device/CraftPages`.
+Protocol `registrar("14")`.
+- **Patterns**: data component `horonet:pattern` = `PatternData(processing, substitutes, inputs, outputs)` (crafting:
+  9 positional inputs ×1 + 1 output resolved on the server from the recipe; processing: ≤ 9 inputs, ≤ 3 outputs,
+  counts ≤ 99). Items `blank_pattern`, `pattern` (sneak + use wipes it back to blank). Runtime form `Pattern`
+  (cached per `PatternData`): input slots with alternatives when "substitutes" is on (items the recipe's ingredient
+  accepts, ≤ 16), output totals.
+- **Encoding**: the crafting terminal's pencil button switches the area to pattern mode (`MeTerminalMenu.patternMode`,
+  buttons 2/3; the 3×3 grid slots become inactive). Ghost 3×3 + output cells are client-only (`PatternEncoding.Draft`);
+  slot 46 = blank patterns in, slot 47 = encoded pattern out. `CraftPayloads.Encode` (flood guard 8 / s) writes the
+  draft onto a blank (or rewrites the pattern in slot 47); button 4 wipes slot 47. JEI: the crafting handler fills
+  the draft in pattern mode, `MePatternHandler` (universal) makes processing drafts from any other recipe; EMI:
+  `MeEmiHandler` accepts every recipe in pattern mode.
+- **Pattern provider** (`me_pattern_provider`, facing like a bus): 9 pattern slots (real menu, stack size 1,
+  `InvWrapper` capability), blocking mode (`blocking on|off`). Crafting patterns run in an idle **assembler**
+  adjacent to the provider; processing patterns are pushed into the faced inventory (all inputs simulated first,
+  nothing is sent if anything would not fit; blocking: nothing is sent while the machine holds any input).
+- **Assembler** (`me_assembler`): one run at a time, `me.assemblerTicks` (8) per run, checks the recipe still makes the
+  pattern's output (else inputs go back with ok = false), results + remaining items go to the CPU's job; if the CPU is
+  unloaded it retries every 20 ticks, if the CPU is gone it spills into its grid or drops.
+- **Processing outputs return** two ways: (a) the CPU pulls awaited output items straight from the inventory the
+  provider faces (its capability on the facing side, then unsided, then bottom); (b) new arrivals of awaited items in
+  the grid above a per-key baseline (e.g. an import bus on the machine) are claimed by the job. Outputs that never come
+  back leave the job "waiting" (`why.waiting` / `why.lost`); cancelling returns what the job holds.
+- **Crafting CPU** (`me_crafting_cpu_1k|4k|16k|64k`: 1024 / 4096 / 16384 / 65536 bytes, 1–4 threads = parallel runs),
+  one job each. The job's items live in the CPU block entity (NBT), so chunk unloads / restarts neither dupe nor lose
+  them; a broken CPU spills them into its grid (or drops). Bytes of a plan = Σ(8 + ⌈n/8⌉) over used and crafted keys
+  + 8 per step.
+- **Planner** (`CraftPlanner`): iterative DFS (explicit stack, depth ≤ 48), stock first (surplus and byproducts of
+  earlier steps before real stock; the root is always crafted), missing items, cycle detection, total work cap
+  `me.planMaxWork` (16384). Terminal previews are queued (one per player, ≤ 32 total) and advanced by
+  `me.planTickBudget` (2048) steps per server tick; CLI / scenario / export bus plan synchronously under the same cap.
+- **Starting** (`CraftService.start`): picks the given CPU or the smallest free one with enough bytes, simulates every
+  extraction, then commits; a short commit returns everything. Tick: CPU every 4 ticks → check flights, collect,
+  dispatch (preferred alternative first), finish (everything into the grid, chat message to the player who ordered).
+  Missing provider / assembler / machine pauses the job with a reason (`horonet.me.craft.why.*`).
+- **Craftables**: `CraftService` caches per grid the pattern index and craftable set (rebuilt every 20 ticks or when a
+  provider's patterns change), `craftablesVersion` bumps on change. The terminal shows a small "+" on stored
+  craftables; a left click on a craftable with count 0 opens the amount dialog like a middle click.
+- **Screens** (over the terminal, the server menu stays open): `CraftAmountScreen` → `Request PLAN` →
+  `PlanResult` (≤ 512 rows, ≤ 32 CPUs) → `CraftPreviewScreen` (stock / craft / missing, CPU choice, bytes) →
+  `Request START` (the server plans again with the stock of that moment). `CraftJobsScreen` (hammer button):
+  `Request JOBS` every second → `Jobs` (≤ 16 jobs, ≤ 48 rows each), cancel (job owner, controller or CPU
+  configurers). Flood guards: 4 ticks per op, 10 for JOBS.
+- **Export bus** `craft on`: `requestCraft` starts a job unless one for the item runs already; a failed plan blocks that
+  item for 200 ticks per grid.
+- **Scenario**: action 6 "ME: craft items" (aTarget = controller, aItem from the hand, aCount); triggers "stock
+  below / above" accept an ME controller (telemetry raw = stock).
+- Known gaps: the baseline claim (b) can also take items of the same kind a player inserts while the job waits;
+  no fluid patterns; one job per CPU (no multi-block CPU clusters); assemblers are not linked over the network
+  (adjacent only); the preview does not show per-step trees.

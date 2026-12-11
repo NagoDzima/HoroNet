@@ -42,6 +42,7 @@ public class HoloJeiPlugin implements IModPlugin {
         add(registration, SmokerMenu.class, MenuType.SMOKER, RecipeTypes.SMOKING, 0, 1, 3, 36);
         add(registration, BlastFurnaceMenu.class, MenuType.BLAST_FURNACE, RecipeTypes.BLASTING, 0, 1, 3, 36);
         registration.addRecipeTransferHandler(new MeTransferHandler(registration.getTransferHelper()), RecipeTypes.CRAFTING);
+        registration.addUniversalRecipeTransferHandler(new MePatternHandler(registration.getTransferHelper()));
     }
 
     /** ME terminal search sync: the terminal pushes its search text into JEI's filter. */

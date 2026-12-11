@@ -24,6 +24,7 @@ final class MePages {
         if (s.kind().isMe()) {
             t.add(new DeviceScreen.Tab("me", MePages::me));
         }
+        CraftPages.tabs(s, t);
     }
 
     private static boolean target(String v) {
@@ -42,6 +43,8 @@ final class MePages {
                 drive(p, me, y);
             } else if (s.kind() == Kind.ME_IMPORT_BUS || s.kind() == Kind.ME_EXPORT_BUS) {
                 bus(p, me, y);
+            } else if (CraftPages.me(p, me, y)) {
+                return;
             } else {
                 p.text(0, y, CW, tr("me.terminal_hint"), Ui.GREY);
             }

@@ -90,6 +90,22 @@ public final class MeRecipeFill {
         return out;
     }
 
+    /**
+     * Pattern mode: a recipe viewer's "+" writes the recipe into the pattern draft (first alternative of each cell;
+     * several alternatives switch "substitutes" on for crafting patterns). Nothing is sent to the server.
+     */
+    public static void fillDraft(MeTerminalMenu menu, List<List<ItemStack>> inputs, List<ItemStack> outputs,
+                                 boolean processing) {
+        List<ItemStack> in = new java.util.ArrayList<>();
+        boolean alts = false;
+        for (List<ItemStack> cell : inputs) {
+            in.add(cell.isEmpty() ? ItemStack.EMPTY : cell.get(0));
+            alts |= cell.size() > 1;
+        }
+        menu.draft.fill(in, outputs, processing);
+        menu.draft.substitutes = !processing && alts;
+    }
+
     public static void send(MeTerminalMenu menu, List<List<ItemStack>> grid, boolean max) {
         PacketDistributor.sendToServer(new MePayloads.Fill(menu.containerId, grid, max));
     }

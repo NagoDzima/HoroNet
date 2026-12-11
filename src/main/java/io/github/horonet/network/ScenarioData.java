@@ -33,7 +33,9 @@ public final class ScenarioData {
     public static final int A_PULSE = 3;
     public static final int A_ON = 4;
     public static final int A_OFF = 5;
-    public static final int ACTIONS = 6;
+    /** ME-2: order N of aItem from the ME controller aTarget (autocrafting). */
+    public static final int A_ME_CRAFT = 6;
+    public static final int ACTIONS = 7;
     // status codes
     public static final int S_NONE = 0;
     public static final int S_OK = 1;

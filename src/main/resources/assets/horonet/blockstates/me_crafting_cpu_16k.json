@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "horonet:block/me_crafting_cpu_16k"
+    }
+  }
+}

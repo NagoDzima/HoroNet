@@ -143,9 +143,15 @@ Every one of these devices also understands: the **IP configuration** lines of �
 | ME drive | `priority N` (0..100; higher fills first, ties: sources already holding the item first) |
 | ME import / export bus | `filter add ITEM` (id, `minecraft:` optional), `filter remove ITEM`, `filter clear`, `mode whitelist\|blacklist`, `speed N` (1..64 items per operation; interval = server config `me.busInterval`), export only: `craft on\|off` (ask autocrafting when storage runs out) |
 
+| ME controller (autocrafting, ME-2) | `show me jobs` (CPUs, running jobs with state and per-item have / to make / in progress), `show me patterns` (≤ 40 patterns: type, makes, from), `me craft ITEM N` (1..1000000; plans now, prints missing items or starts on the smallest free CPU), `me cancel JOB` (job owner or who may configure the controller / CPU) |
+| ME crafting CPU | `cancel` (cancel its job: items go back to storage) |
+| ME pattern provider | `blocking on\|off` |
+
 PC / tablet Command Prompt (§2): `me server IP|NAME` (saved per PC / tablet), `no me server`, `me show` (target and
 whether it is reachable), `me terminal` (opens the storage list; local console only, explicit ME traffic counted on
 ACLs). The Desktop app "Storage" uses these lines.
+Autocrafting from a PC / tablet (ME-2, through the same `me server`): `me craft ITEM N`, `me cancel JOB`, `me jobs`,
+`me patterns`.
 
 ## 4. CONTROL commands over the network
 
