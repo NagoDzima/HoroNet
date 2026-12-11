@@ -277,3 +277,20 @@
 - Сценарії: дія 6 `A_ME_CRAFT`; тригери запасу приймають ME-контролер. Шина експорту `craft on` → `requestCraft`.
 - Текстури/моделі/рецепти — генератори `tools/textures/`; lang — у справжніх файлах + копії `lang-src/me1.*`, `me2.*`.
 - 0.15.0 у грі ще НЕ перевірена (зібрано без помилок). Не запушено.
+
+## Стан на 0.16.0 (2026-12-11) — моделі блоків і дверцята
+- Протокол `registrar("15")`, `mod_version` 0.16.0. Новий C2S `DeviceClosePayload(pos)`, який надсилає `DeviceScreen.removed()`.
+- Моделі описано кубоїдами в `tools/textures/models16.py`. `gen_assets.py` генерує з них JSON моделей (parent
+  `block/block`, cutout, auto-UV), blockstates (facing/open/powered), дисплей предметів, `net/DeviceLookData.java`
+  (хітбокси й кріплення, вручну НЕ редагувати) і `branding/models/*.bbmodel`. Частини текстур генерує
+  `gen_textures.py` (`models_all`, `m_*` — матеріали), застарілі текстури прибирає `prune()`.
+  `preview_models.py` малює `branding/models/preview.png` (червоне — хітбокс).
+- `net/DeviceLook`: Mount NONE / HORIZONTAL (`HORIZONTAL_FACING` до гравця) / ATTACH (`FACING` = грань, на яку
+  клікнули; модель стоїть на підлозі) / FACING (`DirectionalDeviceBlock`). `NetDeviceBlock` бере look через ThreadLocal
+  у `createBlockStateDefinition` і має noOcclusion, порожню occlusion, пропускає світло. Підкласи викликають
+  `super.createBlockStateDefinition`, а default state задають через `defaultBlockState()`.
+- Дверцята (`OPEN`): `net/Lids` рахує глядачів (`DeviceUi.open`, `MeDriveBlockEntity.use` / `MeDriveMenu.removed`,
+  `DeviceClosePayload`) і щосекунди відкидає тих, хто вийшов, змінив вимір або відійшов далі ніж на 8 блоків. Під
+  час зупинки сервера всі дверцята зачиняються. `onPlace` не позначає мережу брудною, коли змінюється стан того самого блока.
+- ME-накопичувач: бокси на z = 1 під рамкою дверцят. `MeDriveRenderer`: світлодіоди на u 6/13, v 1+3r, на 1 px углиб.
+- 0.16.0 у грі ще НЕ перевірена (зібрано без помилок). Не запушено.

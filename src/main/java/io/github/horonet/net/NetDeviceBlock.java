@@ -18,25 +18,141 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Generic network device block. Every face is a port (directional subclasses exclude their front). Right-click
  * opens the device UI ({@link DeviceUi#open}); sneak + right-click with an empty hand shows a short status in the
  * action bar. Placing / removing marks the level's network engine dirty.
+ *
+ * <p>Shape, facing and lid come from {@link DeviceLook} (generated with the models): HORIZONTAL devices get
+ * {@code HORIZONTAL_FACING}, ATTACH devices (sensors, repeater) get {@code FACING} = the clicked face, devices with a
+ * front lid get {@code OPEN} (see {@link Lids}).
  */
 public class NetDeviceBlock extends Block implements EntityBlock {
+    /** The look of the block under construction: createBlockStateDefinition runs inside Block's constructor. */
+    private static final ThreadLocal<DeviceLook> PENDING = new ThreadLocal<>();
+
     private final Kind kind;
+    private final DeviceLook look;
     private final BiFunction<BlockPos, BlockState, ? extends NetDeviceBlockEntity> factory;
     private final MapCodec<NetDeviceBlock> codec;
 
     public NetDeviceBlock(Properties properties, Kind kind,
                           BiFunction<BlockPos, BlockState, ? extends NetDeviceBlockEntity> factory) {
-        super(properties);
+        super(prepare(properties, kind));
+        this.look = DeviceLook.of(kind);
+        PENDING.remove();
         this.kind = kind;
         this.factory = factory;
         this.codec = simpleCodec(p -> new NetDeviceBlock(p, kind, factory));
+        BlockState d = stateDefinition.any();
+        if (d.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            d = d.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        }
+        if (d.hasProperty(BlockStateProperties.FACING)) {
+            d = d.setValue(BlockStateProperties.FACING, look.mount() == DeviceLook.Mount.ATTACH ? Direction.UP : Direction.NORTH);
+        }
+        if (d.hasProperty(BlockStateProperties.OPEN)) {
+            d = d.setValue(BlockStateProperties.OPEN, false);
+        }
+        registerDefaultState(d);
+    }
+
+    private static Properties prepare(Properties properties, Kind kind) {
+        PENDING.set(DeviceLook.of(kind));
+        // every device has a modelled (not full-cube) look: never hide the neighbours' faces
+        return properties.noOcclusion();
+    }
+
+    public DeviceLook look() {
+        return look;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        DeviceLook l = PENDING.get();
+        if (l == null) {
+            return;
+        }
+        if (l.mount() == DeviceLook.Mount.HORIZONTAL) {
+            builder.add(BlockStateProperties.HORIZONTAL_FACING);
+        } else if (l.mount() == DeviceLook.Mount.ATTACH) {
+            builder.add(BlockStateProperties.FACING);
+        }
+        if (l.lid()) {
+            builder.add(BlockStateProperties.OPEN);
+        }
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        BlockState s = defaultBlockState();
+        if (look.mount() == DeviceLook.Mount.HORIZONTAL) {
+            s = s.setValue(BlockStateProperties.HORIZONTAL_FACING, ctx.getHorizontalDirection().getOpposite());
+        } else if (look.mount() == DeviceLook.Mount.ATTACH) {
+            s = s.setValue(BlockStateProperties.FACING, ctx.getClickedFace());
+        }
+        return s;
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            return state.setValue(BlockStateProperties.HORIZONTAL_FACING,
+                    rotation.rotate(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        }
+        if (state.hasProperty(BlockStateProperties.FACING)) {
+            return state.setValue(BlockStateProperties.FACING, rotation.rotate(state.getValue(BlockStateProperties.FACING)));
+        }
+        return state;
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            return state.rotate(mirror.getRotation(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        }
+        if (state.hasProperty(BlockStateProperties.FACING)) {
+            return state.rotate(mirror.getRotation(state.getValue(BlockStateProperties.FACING)));
+        }
+        return state;
+    }
+
+    // ------------------------------------------------------------------ shape
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return look.shape(state);
+    }
+
+    @Override
+    protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+        return Shapes.empty();
+    }
+
+    @Override
+    protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+        return true;
+    }
+
+    @Override
+    protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+        return 0;
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return 1.0f;
     }
 
     public Kind kind() {
@@ -84,7 +200,7 @@ public class NetDeviceBlock extends Block implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (!level.isClientSide) {
+        if (!level.isClientSide && !oldState.is(this)) { // not for own state changes (lid, facing)
             NetEngine.markDirty(level);
         }
     }
@@ -92,6 +208,7 @@ public class NetDeviceBlock extends Block implements EntityBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!level.isClientSide && !state.is(newState.getBlock())) {
+            Lids.forget(level, pos);
             Access.forget(level, pos);
             NetEngine.markDirty(level);
         }

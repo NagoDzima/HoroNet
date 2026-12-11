@@ -1,8 +1,192 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "top": "horonet:block/rack_top",
-    "bottom": "horonet:block/rack_top",
-    "side": "horonet:block/scenario_controller_side_on"
-  }
+    "m_graphite": "horonet:block/m_graphite",
+    "m_graphite_dark": "horonet:block/m_graphite_dark",
+    "m_metal": "horonet:block/m_metal",
+    "m_vent": "horonet:block/m_vent",
+    "scenario_controller_side_on": "horonet:block/scenario_controller_side_on",
+    "terminal_keys": "horonet:block/terminal_keys",
+    "particle": "horonet:block/m_graphite"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        7
+      ],
+      "to": [
+        15,
+        1,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            15,
+            15,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "south": {
+          "uv": [
+            1,
+            15,
+            15,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "east": {
+          "uv": [
+            1,
+            15,
+            9,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "west": {
+          "uv": [
+            7,
+            15,
+            15,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "up": {
+          "uv": [
+            1,
+            7,
+            15,
+            15
+          ],
+          "texture": "#m_metal"
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            9
+          ],
+          "texture": "#m_metal"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        1,
+        8
+      ],
+      "to": [
+        14,
+        15,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            1,
+            14,
+            15
+          ],
+          "texture": "#scenario_controller_side_on"
+        },
+        "south": {
+          "uv": [
+            2,
+            1,
+            14,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "east": {
+          "uv": [
+            2,
+            1,
+            8,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            8,
+            1,
+            14,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            2,
+            8,
+            14,
+            14
+          ],
+          "texture": "#m_vent"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        1,
+        5
+      ],
+      "to": [
+        12,
+        2,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            14,
+            12,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
+        "east": {
+          "uv": [
+            8,
+            14,
+            11,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
+        "west": {
+          "uv": [
+            5,
+            14,
+            8,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
+        "up": {
+          "uv": [
+            4,
+            5,
+            12,
+            8
+          ],
+          "texture": "#terminal_keys"
+        }
+      }
+    }
+  ]
 }

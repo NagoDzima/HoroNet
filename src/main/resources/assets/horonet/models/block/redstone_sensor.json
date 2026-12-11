@@ -1,8 +1,217 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "top": "horonet:block/sensor_top",
-    "bottom": "horonet:block/sensor_top",
-    "side": "horonet:block/redstone_sensor_side"
-  }
+    "m_graphite": "horonet:block/m_graphite",
+    "m_redstone": "horonet:block/m_redstone",
+    "redstone_sensor_base": "horonet:block/redstone_sensor_base",
+    "redstone_sensor_socket": "horonet:block/redstone_sensor_socket",
+    "particle": "horonet:block/redstone_sensor_base"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        0,
+        4
+      ],
+      "to": [
+        12,
+        2,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            14,
+            12,
+            16
+          ],
+          "texture": "#redstone_sensor_base"
+        },
+        "south": {
+          "uv": [
+            4,
+            14,
+            12,
+            16
+          ],
+          "texture": "#redstone_sensor_base"
+        },
+        "east": {
+          "uv": [
+            4,
+            14,
+            12,
+            16
+          ],
+          "texture": "#redstone_sensor_base"
+        },
+        "west": {
+          "uv": [
+            4,
+            14,
+            12,
+            16
+          ],
+          "texture": "#redstone_sensor_base"
+        },
+        "up": {
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ],
+          "texture": "#redstone_sensor_socket"
+        },
+        "down": {
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    },
+    {
+      "from": [
+        6.5,
+        2,
+        6.5
+      ],
+      "to": [
+        9.5,
+        7,
+        9.5
+      ],
+      "rotation": {
+        "angle": 45,
+        "axis": "y",
+        "origin": [
+          8,
+          2,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            9,
+            9.5,
+            14
+          ],
+          "texture": "#m_redstone"
+        },
+        "south": {
+          "uv": [
+            6.5,
+            9,
+            9.5,
+            14
+          ],
+          "texture": "#m_redstone"
+        },
+        "east": {
+          "uv": [
+            6.5,
+            9,
+            9.5,
+            14
+          ],
+          "texture": "#m_redstone"
+        },
+        "west": {
+          "uv": [
+            6.5,
+            9,
+            9.5,
+            14
+          ],
+          "texture": "#m_redstone"
+        },
+        "up": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": "#m_redstone"
+        }
+      }
+    },
+    {
+      "from": [
+        7.25,
+        7,
+        7.25
+      ],
+      "to": [
+        8.75,
+        8,
+        8.75
+      ],
+      "rotation": {
+        "angle": 45,
+        "axis": "y",
+        "origin": [
+          8,
+          2,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            7.25,
+            8,
+            8.75,
+            9
+          ],
+          "texture": "#m_redstone"
+        },
+        "south": {
+          "uv": [
+            7.25,
+            8,
+            8.75,
+            9
+          ],
+          "texture": "#m_redstone"
+        },
+        "east": {
+          "uv": [
+            7.25,
+            8,
+            8.75,
+            9
+          ],
+          "texture": "#m_redstone"
+        },
+        "west": {
+          "uv": [
+            7.25,
+            8,
+            8.75,
+            9
+          ],
+          "texture": "#m_redstone"
+        },
+        "up": {
+          "uv": [
+            7.25,
+            7.25,
+            8.75,
+            8.75
+          ],
+          "texture": "#m_redstone"
+        }
+      }
+    }
+  ]
 }

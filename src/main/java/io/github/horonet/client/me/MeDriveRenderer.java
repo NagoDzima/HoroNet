@@ -33,8 +33,8 @@ public class MeDriveRenderer implements BlockEntityRenderer<MeDriveBlockEntity> 
         pose.pushPose();
         pose.translate(0.5, 0.5, 0.5);
         pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-f.toYRot()));
-        // now +Z is the front face; draw slightly in front of it
-        pose.translate(-0.5, -0.5, 0.5 + 0.002);
+        // now +Z is the front; the bays sit 1 px behind the door (model: body from z = 1), draw just in front of them
+        pose.translate(-0.5, -0.5, 0.5 - 1f / 16f + 0.002);
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         Matrix4f m = pose.last().pose();
         for (int i = 0; i < MeDriveBlockEntity.SLOTS; i++) {
@@ -44,9 +44,9 @@ public class MeDriveRenderer implements BlockEntityRenderer<MeDriveBlockEntity> 
                     : led == MeDriveBlockEntity.LED_FULL_SOON ? 0xFFFFA020 : 0xFF30FF50;
             int c = i % 2;
             int r = i / 2;
-            // bays: x 2..7 and 9..14 (px), rows of 3 px from the top (y 1..15); LED at the bay's right end
+            // bays (texture me_drive_bays): u 2..7 and 9..14, rows v = 1 + 3r (2 px); LED at u 6 / 13 on the top row
             float x0 = (c == 0 ? 6f : 13f) / 16f;
-            float y1 = 1f - (2f + r * 3f) / 16f;
+            float y1 = 1f - (1f + r * 3f) / 16f;
             float x1 = x0 + 1f / 16f;
             float y0 = y1 - 1f / 16f;
             quad(vc, m, x0, y0, x1, y1, col);

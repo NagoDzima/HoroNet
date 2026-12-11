@@ -651,6 +651,15 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     }
 
     @Override
+    public void removed() {
+        super.removed();
+        if (!pos.equals(io.github.horonet.network.DeviceSyncPayload.TABLET_POS) && minecraft != null
+                && minecraft.getConnection() != null) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new io.github.horonet.network.DeviceClosePayload(pos));
+        }
+    }
+
+    @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (focused != null) {
             switch (key) {

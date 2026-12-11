@@ -1,8 +1,142 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "top": "horonet:block/me_top",
-    "bottom": "horonet:block/me_top",
-    "side": "horonet:block/me_crafting_terminal_side"
-  }
+    "m_graphite": "horonet:block/m_graphite",
+    "m_vent": "horonet:block/m_vent",
+    "m_wood": "horonet:block/m_wood",
+    "me_crafting_pad": "horonet:block/me_crafting_pad",
+    "me_crafting_pad_top": "horonet:block/me_crafting_pad_top",
+    "me_crafting_terminal_side": "horonet:block/me_crafting_terminal_side",
+    "particle": "horonet:block/m_graphite"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        1,
+        12
+      ],
+      "to": [
+        15,
+        15,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#me_crafting_terminal_side"
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "east": {
+          "uv": [
+            0,
+            1,
+            4,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            12,
+            1,
+            16,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            1,
+            12,
+            15,
+            16
+          ],
+          "texture": "#m_vent"
+        },
+        "down": {
+          "uv": [
+            1,
+            0,
+            15,
+            4
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        1,
+        9
+      ],
+      "to": [
+        12,
+        3,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            13,
+            12,
+            15
+          ],
+          "texture": "#me_crafting_pad"
+        },
+        "east": {
+          "uv": [
+            4,
+            13,
+            7,
+            15
+          ],
+          "texture": "#m_wood"
+        },
+        "west": {
+          "uv": [
+            9,
+            13,
+            12,
+            15
+          ],
+          "texture": "#m_wood"
+        },
+        "up": {
+          "uv": [
+            4,
+            9,
+            12,
+            12
+          ],
+          "texture": "#me_crafting_pad_top"
+        },
+        "down": {
+          "uv": [
+            4,
+            4,
+            12,
+            7
+          ],
+          "texture": "#m_wood"
+        }
+      }
+    }
+  ]
 }

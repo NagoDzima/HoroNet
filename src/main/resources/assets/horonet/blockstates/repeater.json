@@ -1,7 +1,30 @@
 {
   "variants": {
-    "": {
+    "facing=up": {
       "model": "horonet:block/repeater"
+    },
+    "facing=down": {
+      "model": "horonet:block/repeater",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "horonet:block/repeater",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "horonet:block/repeater",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/repeater",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/repeater",
+      "x": 90,
+      "y": 270
     }
   }
 }

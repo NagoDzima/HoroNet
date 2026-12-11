@@ -22,11 +22,12 @@ public class ScenarioBlock extends NetDeviceBlock {
 
     public ScenarioBlock(Properties properties) {
         super(properties, Kind.SCENARIO, ScenarioBlockEntity::new);
-        registerDefaultState(stateDefinition.any().setValue(POWERED, false));
+        registerDefaultState(defaultBlockState().setValue(POWERED, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder); // facing
         builder.add(POWERED);
     }
 

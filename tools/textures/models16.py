@@ -1,0 +1,301 @@
+"""HoroNet 0.16 custom block models, described as cuboids. Used by gen_assets.py (JSON, blockstates, Java hit boxes,
+Blockbench files) and preview_models.py (contact sheet).
+
+Coordinates are model pixels (0..16). HORIZONTAL / FACING models face north (front at z = 0, seen as the texture is
+drawn), ATTACH models stand on the floor (pointing up). Faces use vanilla auto-UV unless a box gives an explicit uv.
+"""
+
+FACES = ("north", "south", "east", "west", "up", "down")
+
+
+def auto_uv(face, f, t):
+    x1, y1, z1 = f
+    x2, y2, z2 = t
+    c = lambda v: max(0.0, min(16.0, v))
+    uv = {
+        "down": [x1, 16 - z2, x2, 16 - z1],
+        "up": [x1, z1, x2, z2],
+        "north": [16 - x2, 16 - y2, 16 - x1, 16 - y1],
+        "south": [x1, 16 - y2, x2, 16 - y1],
+        "west": [z1, 16 - y2, z2, 16 - y1],
+        "east": [16 - z2, 16 - y2, 16 - z1, 16 - y1],
+    }[face]
+    return [round(c(v), 4) for v in uv]
+
+
+class Box:
+    def __init__(self, f, t, tex, faces=None, skip=(), rot=None, uv=None, name=None):
+        """tex: default texture name; faces: {face: name}; uv: {face: [u0,v0,u1,v1]}; rot: (axis, angle, origin)."""
+        self.f, self.t, self.tex = list(f), list(t), tex
+        self.faces = faces or {}
+        self.skip = set(skip)
+        self.rot = rot
+        self.uv = uv or {}
+        self.name = name
+
+    def face_list(self):
+        out = {}
+        for fc in FACES:
+            if fc in self.skip:
+                continue
+            out[fc] = (self.faces.get(fc, self.tex), self.uv.get(fc) or auto_uv(fc, self.f, self.t))
+        return out
+
+
+class Model:
+    def __init__(self, block, kind, mount, boxes, hit, lid=None, alt=None, ao=True, particle=None):
+        """lid: (closed boxes, open boxes); alt: {suffix: {old texture: new texture}} extra variants."""
+        self.block, self.kind, self.mount = block, kind, mount
+        self.boxes, self.hit, self.lid, self.alt = boxes, hit, lid, alt or {}
+        self.ao = ao
+        self.particle = particle
+
+    def variants(self):
+        """(model name, boxes) for every model file of this block."""
+        if self.lid:
+            closed, opened = self.lid
+            out = [(self.block, self.boxes + closed), (self.block + "_open", self.boxes + opened)]
+        else:
+            out = [(self.block, self.boxes)]
+        for suffix, remap in self.alt.items():
+            bx = []
+            for b in self.boxes:
+                nb = Box(b.f, b.t, remap.get(b.tex, b.tex), {k: remap.get(v, v) for k, v in b.faces.items()},
+                         b.skip, b.rot, b.uv, b.name)
+                bx.append(nb)
+            out.append((self.block + suffix, bx))
+        return out
+
+
+def feet(xs, zs, h=1, tex="m_rubber", w=1):
+    return [Box((x, 0, z), (x + w, h, z + w), tex, skip=("down",)) for x in xs for z in zs]
+
+
+def tower(name):
+    body = [
+        *feet((4, 11), (3, 13)),
+        Box((3, 1, 2), (13, 15, 15), "m_perforated",
+            faces={"north": name + "_side", "up": "server_top", "down": "m_graphite", "south": "server_back"}),
+    ]
+    closed = [
+        Box((3, 1, 1), (13, 15, 2), "m_graphite_dark", faces={"north": name + "_door"}, skip=("south",)),
+        Box((4, 6, 0), (5, 10, 1), "m_metal", skip=("south",)),
+    ]
+    opened = [
+        Box((13, 1, -9), (14, 15, 1), "m_graphite_dark", faces={"east": name + "_door", "west": "m_graphite_dark"},
+            uv={"east": [3, 1, 13, 15], "west": [0, 1, 10, 15], "north": [0, 1, 1, 15], "south": [0, 1, 1, 15],
+                "up": [13, 0, 14, 10], "down": [13, 0, 14, 10]}),
+        Box((14, 6, -8), (15, 10, -7), "m_metal", skip=("west",),
+            uv={f: [0, 0, 1, 4] for f in FACES}),
+    ]
+    return body, (closed, opened)
+
+
+def rack(inside, door, side, top="me_top", back="me_rack_back"):
+    body = [Box((0, 0, 1), (16, 16, 16), side, faces={"north": inside, "up": top, "down": "me_top", "south": back})]
+    closed = [Box((1, 1, 0), (15, 15, 1), "m_graphite_dark", faces={"north": door}, skip=("south",)),
+              Box((2, 7, -0.5), (3, 10, 0), "m_metal", skip=("south",), uv={f: [0, 0, 1, 3] for f in FACES})]
+    opened = [Box((15, 1, -14), (16, 15, 0), "m_graphite_dark", faces={"east": door},
+                  uv={"east": [1, 1, 15, 15], "west": [1, 1, 15, 15], "north": [0, 1, 1, 15], "south": [0, 1, 1, 15],
+                      "up": [15, 0, 16, 14], "down": [15, 0, 16, 14]}),
+              Box((16, 7, -13), (16.5, 10, -12), "m_metal", skip=("west",), uv={f: [0, 0, 1, 3] for f in FACES})]
+    return body, (closed, opened)
+
+
+def sensor_base(sid, x0=4, x1=12, h=2):
+    return Box((x0, 0, x0), (x1, h, x1), sid + "_base", faces={"up": "m_graphite", "down": "m_graphite"})
+
+
+def build():
+    M = []
+    # ---------------------------------------------------------------- network
+    M.append(Model("access_point", "ACCESS_POINT", "HORIZONTAL", [
+        Box((3, 0, 4), (13, 3, 11), "m_light", faces={"north": "access_point_front", "up": "access_point_top"}),
+        Box((10.5, 3, 9), (12.5, 4, 11), "m_graphite", skip=("down",)),
+        Box((7, 3, 9), (9, 4, 11), "m_graphite", skip=("down",)),
+        Box((3.5, 3, 9), (5.5, 4, 11), "m_graphite", skip=("down",)),
+        Box((11, 4, 9.5), (12, 12, 10.5), "m_rubber", rot=("z", -22.5, (11.5, 4, 10))),
+        Box((7.5, 4, 9.5), (8.5, 12, 10.5), "m_rubber", rot=("x", 22.5, (8, 4, 10))),
+        Box((4, 4, 9.5), (5, 12, 10.5), "m_rubber", rot=("z", 22.5, (4.5, 4, 10))),
+    ], hit=[(3, 0, 4, 13, 3, 11), (3, 3, 9, 13, 10, 13)]))
+
+    M.append(Model("router", "ROUTER", "HORIZONTAL", [
+        *feet((2, 13), (3, 12)),
+        Box((1, 1, 2), (15, 7, 14), "m_vent", faces={"north": "router_front", "up": "router_top",
+                                                     "south": "router_back", "down": "m_graphite"}),
+        Box((0, 1, 2), (1, 7, 3), "m_metal"),
+        Box((15, 1, 2), (16, 7, 3), "m_metal"),
+        Box((0, 5, 1.5), (1, 6, 2), "m_copper", skip=("south",)),
+        Box((15, 5, 1.5), (16, 6, 2), "m_copper", skip=("south",)),
+    ], hit=[(0, 0, 2, 16, 7, 14)]))
+
+    M.append(Model("switch", "SWITCH", "HORIZONTAL", [
+        *feet((1, 14), (4, 11)),
+        Box((0, 1, 3), (16, 5, 13), "m_vent", faces={"north": "switch_front", "up": "switch_top",
+                                                     "south": "switch_back", "down": "m_graphite"}),
+    ], hit=[(0, 0, 3, 16, 5, 13)]))
+
+    M.append(Model("repeater", "WIFI_REPEATER", "ATTACH", [
+        Box((3, 0, 3), (13, 1, 13), "m_metal"),
+        Box((4, 1, 4), (12, 5, 12), "m_light", faces={"north": "repeater_front", "up": "repeater_top"}, skip=("down",)),
+        Box((7, 5, 7), (9, 6, 9), "m_graphite", skip=("down",)),
+        Box((7.5, 6, 7.5), (8.5, 14, 8.5), "m_rubber", skip=("down",)),
+        Box((7.25, 13, 7.25), (8.75, 14, 8.75), "m_rubber", skip=("down",)),
+    ], hit=[(3, 0, 3, 13, 5, 13), (7, 5, 7, 9, 14, 9)]))
+
+    for n, kind in (("dhcp_server", "DHCP_SERVER"), ("dns_server", "DNS_SERVER")):
+        body, lid = tower(n)
+        M.append(Model(n, kind, "HORIZONTAL", body, hit=[(3, 0, 1, 13, 15, 15)], lid=lid))
+
+    M.append(Model("pc", "PC", "HORIZONTAL", [
+        Box((1, 5, 10), (15, 15, 12), "m_graphite", faces={"north": "pc_side", "south": "pc_back"}),
+        Box((7, 1, 11), (9, 5, 12), "m_graphite_dark", skip=("down", "up")),
+        Box((5, 0, 10), (11, 1, 13), "m_graphite_dark"),
+        Box((4, 0, 2), (14, 1, 7), "m_graphite", faces={"up": "pc_keyboard"}),
+        Box((1, 0, 3), (3, 1, 5), "m_light"),
+    ], hit=[(1, 0, 10, 15, 15, 13), (1, 0, 2, 14, 1, 7)]))
+
+    M.append(Model("terminal", "TERMINAL", "HORIZONTAL", [
+        Box((1, 1, 12), (15, 15, 16), "m_graphite", faces={"north": "terminal_screen", "up": "m_vent"}),
+        Box((3, 1, 9), (13, 2, 12), "m_graphite", faces={"up": "terminal_keys"}, skip=("south",)),
+    ], hit=[(1, 1, 12, 15, 15, 16), (3, 1, 9, 13, 2, 12)]))
+
+    M.append(Model("storage_interface", "STORAGE_INTERFACE", "FACING", [
+        Box((1, 1, 0), (15, 15, 2), "m_copper", faces={"north": "storage_interface_front", "south": "m_graphite"}),
+        Box((3, 3, 2), (13, 13, 12), "storage_interface_side", skip=("north",)),
+        Box((5, 5, 12), (11, 11, 16), "m_graphite", faces={"south": "port_back"}, skip=("north",)),
+    ], hit=[(1, 1, 0, 15, 15, 2), (3, 3, 2, 13, 13, 12), (5, 5, 12, 11, 11, 16)]))
+
+    M.append(Model("scenario_controller", "SCENARIO", "HORIZONTAL", [
+        Box((1, 0, 7), (15, 1, 15), "m_metal"),
+        Box((2, 1, 8), (14, 15, 14), "m_graphite", faces={"north": "scenario_controller_side", "up": "m_vent"},
+            skip=("down",)),
+        Box((4, 1, 5), (12, 2, 8), "m_graphite_dark", faces={"up": "terminal_keys"}, skip=("down", "south")),
+    ], hit=[(1, 0, 7, 15, 15, 15), (4, 0, 5, 12, 2, 8)],
+        alt={"_on": {"scenario_controller_side": "scenario_controller_side_on"}}))
+
+    # ---------------------------------------------------------------- actuators
+    M.append(Model("relay", "RELAY", "HORIZONTAL", [
+        Box((2, 0, 2), (14, 1, 14), "m_graphite_dark"),
+        Box((3, 1, 3), (13, 7, 11), "m_graphite", faces={"north": "relay_front", "up": "relay_top"}, skip=("down",)),
+        Box((4, 1, 12), (6, 3, 14), "m_copper", skip=("down",)),
+        Box((7, 1, 12), (9, 3, 14), "m_copper", skip=("down",)),
+        Box((10, 1, 12), (12, 3, 14), "m_copper", skip=("down",)),
+        Box((10, 7, 5), (12, 8, 7), "m_led_red", skip=("down",)),
+    ], hit=[(2, 0, 2, 14, 8, 14)]))
+
+    M.append(Model("activator", "ACTIVATOR", "FACING", [
+        Box((1, 1, 0), (15, 15, 3), "m_wood", faces={"north": "activator_front", "south": "m_wood"}),
+        Box((6, 6, 3), (10, 10, 6), "m_metal", skip=("north", "south")),
+        Box((2, 2, 6), (14, 14, 16), "activator_side", faces={"south": "port_back", "north": "m_graphite"}),
+    ], hit=[(1, 1, 0, 15, 15, 3), (6, 6, 3, 10, 10, 6), (2, 2, 6, 14, 14, 16)]))
+
+    # ---------------------------------------------------------------- sensors (on the floor, pointing up)
+    S = []
+    S.append(("smoke_sensor", [
+        Box((4, 0, 3), (12, 2, 13), "m_white"), Box((3, 0, 4), (13, 2, 12), "m_white"),
+        Box((5, 2, 5), (11, 3, 11), "m_white", faces={"up": "smoke_sensor_cap"}, skip=("down",)),
+    ], [(3, 0, 3, 13, 3, 13)]))
+    S.append(("motion_sensor", [
+        Box((4, 0, 4), (12, 2, 12), "m_white"),
+        Box((5, 2, 5), (11, 4, 11), "m_white", skip=("down",)),
+        Box((6, 4, 6), (10, 6, 10), "m_lens", skip=("down",)),
+        Box((7, 6, 7), (9, 7, 9), "m_lens", skip=("down",)),
+        Box((10, 2, 4), (11, 3, 5), "m_led_red", skip=("down",)),
+    ], [(4, 0, 4, 12, 7, 12)]))
+    S.append(("rain_sensor", [
+        sensor_base("rain_sensor", 5, 11, 1),
+        Box((6, 1, 6), (10, 5, 10), "rain_sensor_body", skip=("down", "up")),
+        Box((5, 5, 5), (11, 6, 11), "m_light", skip=("up",)),
+        Box((4, 6, 4), (12, 8, 12), "m_light", faces={"up": "rain_sensor_funnel"}),
+    ], [(4, 0, 4, 12, 8, 12)]))
+    S.append(("light_sensor", [
+        sensor_base("light_sensor"),
+        Box((5, 2, 5), (11, 4, 11), "m_glass_yellow", skip=("down",)),
+        Box((6, 4, 6), (10, 5, 10), "m_glass_yellow", skip=("down",)),
+    ], [(4, 0, 4, 12, 5, 12)]))
+    S.append(("sound_sensor", [
+        sensor_base("sound_sensor", 5, 11, 1),
+        Box((7, 1, 7), (9, 4, 9), "m_metal", skip=("down", "up")),
+        Box((6, 4, 6), (10, 9, 10), "m_grille"),
+        Box((5.5, 6, 5.5), (10.5, 7, 10.5), "m_graphite_dark"),
+    ], [(5, 0, 5, 11, 9, 11)]))
+    S.append(("temperature_sensor", [
+        Box((5, 0, 6), (11, 2, 10), "temperature_sensor_base", faces={"up": "m_graphite", "down": "m_graphite"}),
+        Box((6, 2, 6), (10, 4, 10), "m_led_red", skip=("down",)),
+        Box((7, 4, 7), (9, 12, 9), "temperature_sensor_tube", faces={"up": "m_white"}, skip=("down",)),
+    ], [(5, 0, 6, 11, 12, 10)]))
+    S.append(("water_sensor", [
+        sensor_base("water_sensor", 4, 12, 1),
+        Box((5, 1, 5), (11, 4, 11), "m_graphite", faces={"up": "water_sensor_top"}, skip=("down",)),
+        Box((6, 4, 7), (7, 9, 8), "m_copper", skip=("down",)),
+        Box((9, 4, 7), (10, 9, 8), "m_copper", skip=("down",)),
+    ], [(4, 0, 4, 12, 9, 12)]))
+    S.append(("player_sensor", [
+        sensor_base("player_sensor"),
+        Box((5, 2, 5), (11, 5, 11), "m_graphite_dark", skip=("down",)),
+        Box((6, 5, 6), (10, 6, 10), "m_screen", faces={"up": "player_sensor_lens"}, skip=("down",)),
+    ], [(4, 0, 4, 12, 6, 12)]))
+    S.append(("redstone_sensor", [
+        Box((4, 0, 4), (12, 2, 12), "redstone_sensor_base",
+            faces={"up": "redstone_sensor_socket", "down": "m_graphite"}),
+        Box((6.5, 2, 6.5), (9.5, 7, 9.5), "m_redstone", rot=("y", 45, (8, 2, 8)), skip=("down",)),
+        Box((7.25, 7, 7.25), (8.75, 8, 8.75), "m_redstone", rot=("y", 45, (8, 2, 8)), skip=("down",)),
+    ], [(4, 0, 4, 12, 8, 12)]))
+    for sid, boxes, hit in S:
+        M.append(Model(sid, sid.upper(), "ATTACH", boxes, hit=hit))
+
+    # ---------------------------------------------------------------- ME
+    body, lid = rack("me_controller_side", "me_controller_door", "me_rack_side", top="me_controller_top")
+    M.append(Model("me_controller", "ME_CONTROLLER", "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)], lid=lid))
+    for t in ("1k", "4k", "16k", "64k"):
+        body, lid = rack("me_crafting_cpu_" + t + "_side", "me_crafting_cpu_" + t + "_door",
+                         "me_crafting_cpu_" + t + "_rack")
+        M.append(Model("me_crafting_cpu_" + t, "ME_CRAFTING_CPU", "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)],
+                       lid=lid))
+    door_uv = {"north": [0, 0, 16, 16], "south": [0, 0, 16, 16], "east": [0, 0, 16, 16], "west": [0, 0, 16, 16]}
+    M.append(Model("me_drive", "ME_DRIVE", "FACING", [
+        Box((0, 0, 1), (16, 16, 16), "me_rack_side", faces={"north": "me_drive_bays", "up": "me_top", "down": "me_top",
+                                                            "south": "me_drive_back"}),
+    ], hit=[(0, 0, 0, 16, 16, 16)], lid=(
+        [Box((0, 0, 0), (16, 16, 1), "m_metal", faces={"north": "me_drive_door"}, skip=("south",))],
+        [Box((15, 0, -16), (16, 16, 0), "m_metal", faces={"east": "me_drive_door", "west": "me_drive_door"},
+             uv={"east": [0, 0, 16, 16], "west": [0, 0, 16, 16], "north": [15, 0, 16, 16], "south": [0, 0, 1, 16],
+                 "up": [15, 0, 16, 16], "down": [15, 0, 16, 16]})])))
+    M.append(Model("me_terminal", "ME_TERMINAL", "HORIZONTAL", [
+        Box((1, 1, 12), (15, 15, 16), "m_graphite", faces={"north": "me_terminal_side", "up": "m_vent"}),
+    ], hit=[(1, 1, 12, 15, 15, 16)]))
+    M.append(Model("me_crafting_terminal", "ME_CRAFTING_TERMINAL", "HORIZONTAL", [
+        Box((1, 1, 12), (15, 15, 16), "m_graphite", faces={"north": "me_crafting_terminal_side", "up": "m_vent"}),
+        Box((4, 1, 9), (12, 3, 12), "m_wood", faces={"north": "me_crafting_pad", "up": "me_crafting_pad_top"},
+            skip=("south",)),
+    ], hit=[(1, 1, 12, 15, 15, 16), (4, 1, 9, 12, 3, 12)]))
+    M.append(Model("me_import_bus", "ME_IMPORT_BUS", "FACING", [
+        Box((2, 2, 0), (14, 14, 1), "m_glow_me", faces={"north": "me_import_bus_front"}),
+        Box((3, 3, 1), (13, 13, 3), "m_graphite", skip=("north",)),
+        Box((4, 4, 3), (12, 12, 5), "m_graphite_dark", skip=("north",)),
+        Box((5, 5, 5), (11, 11, 8), "m_graphite", skip=("north",)),
+        Box((6, 6, 8), (10, 10, 16), "m_graphite_dark", faces={"south": "port_back"}, skip=("north",)),
+    ], hit=[(2, 2, 0, 14, 14, 3), (4, 4, 3, 12, 12, 8), (6, 6, 8, 10, 10, 16)]))
+    M.append(Model("me_export_bus", "ME_EXPORT_BUS", "FACING", [
+        Box((5, 5, 0), (11, 11, 2), "m_glow_me", faces={"north": "me_export_bus_front"}),
+        Box((4, 4, 2), (12, 12, 4), "m_graphite"),
+        Box((3, 3, 4), (13, 13, 6), "m_graphite_dark"),
+        Box((2, 2, 6), (14, 14, 8), "m_graphite"),
+        Box((6, 6, 8), (10, 10, 16), "m_graphite_dark", faces={"south": "port_back"}, skip=("north",)),
+    ], hit=[(5, 5, 0, 11, 11, 2), (2, 2, 2, 14, 14, 8), (6, 6, 8, 10, 10, 16)]))
+    M.append(Model("me_pattern_provider", "ME_PATTERN_PROVIDER", "FACING", [
+        Box((0, 0, 0), (16, 16, 2), "m_graphite", faces={"north": "me_pattern_provider_front"}),
+        Box((2, 2, 2), (14, 14, 14), "me_pattern_provider_side", skip=("north",)),
+        Box((4, 4, 14), (12, 12, 16), "m_graphite", faces={"south": "port_back"}, skip=("north",)),
+    ], hit=[(0, 0, 0, 16, 16, 2), (2, 2, 2, 14, 14, 14), (4, 4, 14, 12, 12, 16)]))
+    M.append(Model("me_assembler", "ME_ASSEMBLER", "NONE", [
+        Box((0, 0, 0), (16, 3, 16), "me_assembler_base", faces={"up": "me_assembler_bed", "down": "me_top"}),
+        Box((0, 13, 0), (16, 16, 16), "m_casing", faces={"up": "me_assembler_top", "down": "me_assembler_bed"}),
+        *[Box((x, 3, z), (x + 2, 13, z + 2), "m_metal", skip=("up", "down")) for x in (0, 14) for z in (0, 14)],
+        Box((4, 3, 4), (12, 4, 12), "m_wood", faces={"up": "me_assembler_grid"}, skip=("down",)),
+        Box((1, 12, 7), (15, 13, 9), "m_metal", skip=("up",)),
+        Box((7, 7, 7), (9, 12, 9), "m_graphite_dark", skip=("up",)),
+        Box((6, 6, 6), (10, 7, 10), "m_glow_me"),
+    ], hit=[(0, 0, 0, 16, 16, 16)], ao=False))
+    return M

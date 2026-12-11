@@ -1,8 +1,80 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "top": "horonet:block/me_top",
-    "bottom": "horonet:block/me_top",
-    "side": "horonet:block/me_terminal_side"
-  }
+    "m_graphite": "horonet:block/m_graphite",
+    "m_vent": "horonet:block/m_vent",
+    "me_terminal_side": "horonet:block/me_terminal_side",
+    "particle": "horonet:block/m_graphite"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        1,
+        12
+      ],
+      "to": [
+        15,
+        15,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#me_terminal_side"
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "east": {
+          "uv": [
+            0,
+            1,
+            4,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            12,
+            1,
+            16,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            1,
+            12,
+            15,
+            16
+          ],
+          "texture": "#m_vent"
+        },
+        "down": {
+          "uv": [
+            1,
+            0,
+            15,
+            4
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    }
+  ]
 }

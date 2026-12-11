@@ -22,11 +22,12 @@ public class DirectionalDeviceBlock extends NetDeviceBlock {
     public DirectionalDeviceBlock(Properties properties, Kind kind,
                                   BiFunction<BlockPos, BlockState, ? extends NetDeviceBlockEntity> factory) {
         super(properties, kind, factory);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder); // OPEN for the drive
         builder.add(FACING);
     }
 

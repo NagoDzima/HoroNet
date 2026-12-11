@@ -1,12 +1,201 @@
 {
-  "parent": "minecraft:block/cube",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "horonet:block/activator_side",
-    "north": "horonet:block/activator_front",
-    "south": "horonet:block/activator_back",
-    "east": "horonet:block/activator_side",
-    "west": "horonet:block/activator_side",
-    "up": "horonet:block/activator_side",
-    "down": "horonet:block/activator_side"
-  }
+    "activator_front": "horonet:block/activator_front",
+    "activator_side": "horonet:block/activator_side",
+    "m_graphite": "horonet:block/m_graphite",
+    "m_metal": "horonet:block/m_metal",
+    "m_wood": "horonet:block/m_wood",
+    "port_back": "horonet:block/port_back",
+    "particle": "horonet:block/activator_side"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        1,
+        0
+      ],
+      "to": [
+        15,
+        15,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#activator_front"
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#m_wood"
+        },
+        "east": {
+          "uv": [
+            13,
+            1,
+            16,
+            15
+          ],
+          "texture": "#m_wood"
+        },
+        "west": {
+          "uv": [
+            0,
+            1,
+            3,
+            15
+          ],
+          "texture": "#m_wood"
+        },
+        "up": {
+          "uv": [
+            1,
+            0,
+            15,
+            3
+          ],
+          "texture": "#m_wood"
+        },
+        "down": {
+          "uv": [
+            1,
+            13,
+            15,
+            16
+          ],
+          "texture": "#m_wood"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        6,
+        3
+      ],
+      "to": [
+        10,
+        10,
+        6
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            10,
+            6,
+            13,
+            10
+          ],
+          "texture": "#m_metal"
+        },
+        "west": {
+          "uv": [
+            3,
+            6,
+            6,
+            10
+          ],
+          "texture": "#m_metal"
+        },
+        "up": {
+          "uv": [
+            6,
+            3,
+            10,
+            6
+          ],
+          "texture": "#m_metal"
+        },
+        "down": {
+          "uv": [
+            6,
+            10,
+            10,
+            13
+          ],
+          "texture": "#m_metal"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        6
+      ],
+      "to": [
+        14,
+        14,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#m_graphite"
+        },
+        "south": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#port_back"
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            10,
+            14
+          ],
+          "texture": "#activator_side"
+        },
+        "west": {
+          "uv": [
+            6,
+            2,
+            16,
+            14
+          ],
+          "texture": "#activator_side"
+        },
+        "up": {
+          "uv": [
+            2,
+            6,
+            14,
+            16
+          ],
+          "texture": "#activator_side"
+        },
+        "down": {
+          "uv": [
+            2,
+            0,
+            14,
+            10
+          ],
+          "texture": "#activator_side"
+        }
+      }
+    }
+  ]
 }

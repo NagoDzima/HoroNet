@@ -1,8 +1,8 @@
 """Generates HoroNet 0.14 block / item textures (16x16, "network rack" style of router_side.png etc.).
 
 Run from anywhere:  python tools/textures/gen_textures.py
-Writes into src/main/resources/assets/horonet/textures/{block,item}. Existing hand-made textures
-(router, dhcp_server, dns_server, repeater, terminal, scenario_controller, rack_top) are not touched.
+Writes into src/main/resources/assets/horonet/textures/{block,item}. Hand-made textures (dhcp_server_side,
+dns_server_side, scenario_controller_side[_on]) are not touched; textures the 0.16 models no longer use are pruned.
 """
 import json
 import os
@@ -772,6 +772,646 @@ def me_craft_all():
     me_pattern_items()
 
 
+# ---------------------------------------------------------------------------------------------------- 0.16 models
+#
+# Textures for the custom-geometry block models of gen_assets.py. Models use vanilla auto-UV (the face's own position
+# in the block), so a "part" texture is drawn where its face sits: for a north face at x1..x2 / y1..y2 that is
+# u = 16-x2 .. 16-x1, v = 16-y2 .. 16-y1 (as seen from the front); for an up face u = x, v = z. Materials ("m_*") are
+# position-independent and can go on any face.
+
+GR = hexc("3d414c")       # graphite plastic
+GR_D = hexc("2b2e37")
+GR_L = hexc("525766")
+GR_HL = hexc("6a7080")
+LG = hexc("c4c9d0")       # light grey plastic
+LG_D = hexc("9aa1ab")
+LG_L = hexc("e1e5ea")
+WH = hexc("e8eaec")
+MET = hexc("8b939f")
+MET_D = hexc("6a717c")
+MET_L = hexc("b4bcc6")
+RUB = hexc("1e1f25")
+CU = hexc("c47a45")
+CU_D = hexc("8f5530")
+CU_L = hexc("e8a070")
+LED_OFF = hexc("2a3a2e")
+
+
+def noise(c, base, amount=0.05, seed=1):
+    rnd = random.Random(seed)
+    for y in range(16):
+        for x in range(16):
+            c.px(x, y, shade(base, 1.0 + (rnd.random() - 0.5) * amount))
+
+
+def save(c, name, **kw):
+    c.save(os.path.join(BLOCK, name + ".png"), **kw)
+
+
+def materials():
+    for name, base, amt in (("m_graphite", GR, 0.06), ("m_graphite_dark", GR_D, 0.06), ("m_light", LG, 0.04),
+                            ("m_white", WH, 0.03), ("m_rubber", RUB, 0.08), ("m_casing", M, 0.05)):
+        c = Canvas()
+        noise(c, base, amt, seed=len(name))
+        save(c, name)
+    # brushed metal
+    c = Canvas()
+    rnd = random.Random(5)
+    for y in range(16):
+        k = 1.0 + (rnd.random() - 0.5) * 0.14
+        for x in range(16):
+            c.px(x, y, shade(MET, k + (rnd.random() - 0.5) * 0.04))
+    save(c, "m_metal")
+    # copper
+    c = Canvas()
+    noise(c, CU, 0.08, seed=9)
+    for i in range(16):
+        c.px(i, (i * 5) % 16, CU_L)
+        c.px((i * 7) % 16, i, CU_D)
+    save(c, "m_copper")
+    # vented casing: slots every 3 px
+    c = Canvas()
+    noise(c, GR, 0.05, seed=3)
+    for y in range(1, 16, 3):
+        c.rect(0, y, 15, y, GR_D)
+        c.rect(0, y + 1, 15, y + 1, GR_L)
+    save(c, "m_vent")
+    # perforated side panel (tower sides)
+    c = Canvas()
+    noise(c, GR, 0.05, seed=4)
+    for y in range(1, 16, 2):
+        for x in range((y // 2) % 2, 16, 2):
+            c.px(x, y, GR_D)
+    save(c, "m_perforated")
+    # LEDs and glows
+    for name, col, hi in (("m_led_green", GREEN, hexc("c8ffb8")), ("m_led_amber", AMBER, hexc("ffe0a0")),
+                          ("m_led_red", RED, hexc("ffb0a0")), ("m_led_blue", BLUE, hexc("d8f0ff")),
+                          ("m_led_off", LED_OFF, hexc("3e5444")), ("m_glow_me", ME, ME_HI)):
+        c = Canvas(fill=col)
+        for y in range(16):
+            for x in range(16):
+                if (x + y) % 5 == 0:
+                    c.px(x, y, hi)
+        save(c, name)
+    # wood (activator head edges)
+    c = Canvas()
+    noise(c, hexc("9c7a48"), 0.06, seed=11)
+    for y in (3, 8, 13):
+        c.rect(0, y, 15, y, hexc("8a6a3c"))
+    save(c, "m_wood")
+    # redstone crystal
+    c = Canvas(fill=hexc("b01818"))
+    rnd = random.Random(2)
+    for y in range(16):
+        for x in range(16):
+            r = rnd.random()
+            c.px(x, y, hexc("ff4a3a") if r < 0.2 else hexc("e02020") if r < 0.6 else hexc("901010"))
+    for (x, y) in ((3, 2), (9, 6), (5, 11), (12, 13)):
+        c.px(x, y, hexc("ffc0b0"))
+    save(c, "m_redstone")
+    # PIR lens: faceted cream
+    c = Canvas(fill=hexc("ece6d0"))
+    for y in range(16):
+        for x in range(16):
+            if x % 3 == 0 or y % 3 == 0:
+                c.px(x, y, hexc("d2cab0"))
+    for (x, y) in ((1, 1), (4, 4), (7, 1), (10, 7)):
+        c.px(x, y, W)
+    save(c, "m_lens")
+    # yellow photodiode glass
+    c = Canvas(fill=hexc("f2d23a"))
+    for y in range(16):
+        for x in range(16):
+            if (x * 3 + y) % 7 == 0:
+                c.px(x, y, hexc("fff0a0"))
+            elif (x + y * 2) % 9 == 0:
+                c.px(x, y, hexc("c8a020"))
+    save(c, "m_glass_yellow")
+    # microphone grille
+    c = Canvas(fill=hexc("8a96a8"))
+    for y in range(16):
+        for x in range(16):
+            if (x + y) % 2 == 0:
+                c.px(x, y, hexc("3a404c"))
+    save(c, "m_grille")
+    # dark screen glass
+    c = Canvas()
+    noise(c, SCREEN, 0.05, seed=12)
+    save(c, "m_screen")
+
+
+def panel_edges(c, u0, v0, u1, v1, light=GR_L, dark=GR_D):
+    """Bevel of a face region: light top edge, dark bottom edge."""
+    c.rect(u0, v0, u1, v0, light)
+    c.rect(u0, v1, u1, v1, dark)
+
+
+def rj45(c, u, v, w=2, h=2, pin=G):
+    c.rect(u, v, u + w - 1, v + h - 1, K)
+    c.px(u + w // 2, v + h - 1, pin)
+
+
+def access_point_parts():
+    # front: body x 3..13, y 0..3 -> u 3..12, v 13..15
+    n = 4
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, LG, 0.04, seed=21)
+        panel_edges(c, 3, 13, 12, 15, LG_L, LG_D)
+        c.rect(3, 14, 12, 14, LG)
+        cols = [BLUE if f != 3 else hexc("3a5a80"), GREEN, GREEN if f % 2 == 0 else GREEN_D, AMBER if f == 1 else AMBER_D]
+        for i, u in enumerate((5, 7, 9, 11)):
+            c.px(u, 14, cols[i])
+        c.px(4, 14, hexc("8a909a"))
+    save(c, "access_point_front", frametime=6)
+    # top: u = x 3..12, v = z 4..10
+    t = Canvas()
+    noise(t, LG, 0.04, seed=22)
+    for z in (5, 7):
+        t.rect(5, z, 11, z, LG_D)
+    t.rect(4, 9, 5, 9, hexc("5fc8d8"))   # brand stripe
+    t.px(11, 9, W)
+    t.rect(3, 4, 12, 4, LG_L)
+    save(t, "access_point_top")
+
+
+def router_parts():
+    # front: body x 1..15, y 1..7 -> u 1..14, v 9..14
+    n = 6
+    rnd = random.Random(17)
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, GR, 0.05, seed=31)
+        panel_edges(c, 1, 9, 14, 14)
+        c.rect(2, 10, 13, 13, GR_D)
+        # four RJ45 ports (Gi0/0..3), activity LEDs above
+        for i, u in enumerate((3, 5, 7, 9)):
+            c.rect(u, 12, u, 13, K)
+            c.px(u, 13, G)
+            on = rnd.random() > 0.35
+            c.px(u, 11, (GREEN if on else GREEN_D))
+        # console port (blue) and power
+        c.rect(11, 12, 12, 13, hexc("2a4a78"))
+        c.px(11, 12, BLUE)
+        c.px(13, 11, GREEN)
+        c.px(13, 13, AMBER if f % 3 == 0 else AMBER_D)
+    save(c, "router_front", frametime=4)
+    t = Canvas()
+    noise(t, GR, 0.05, seed=32)
+    for z in range(4, 13, 2):
+        t.rect(3, z, 12, z, GR_D)
+    t.rect(1, 2, 14, 2, GR_L)
+    t.rect(2, 12, 4, 12, hexc("e07a3a"))  # brand label
+    save(t, "router_top")
+    b = Canvas()
+    noise(b, GR, 0.05, seed=33)
+    for u in (3, 6, 9):
+        b.rect(u, 10, u + 1, 12, K)
+        b.px(u, 12, G)
+    b.rect(12, 10, 13, 12, hexc("202020"))   # power socket
+    b.px(12, 11, MET)
+    save(b, "router_back")
+
+
+def switch_parts():
+    # front: body x 0..16, y 1..5 -> u 0..15, v 11..14
+    n = 8
+    rnd = random.Random(7)
+    pattern = [[rnd.random() for _ in range(6)] for _ in range(n)]
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, GR, 0.05, seed=41)
+        panel_edges(c, 0, 11, 15, 14)
+        for i, u in enumerate((1, 3, 5, 7, 9, 11)):
+            p = pattern[f][i]
+            c.px(u, 12, (GREEN if p > 0.55 else AMBER) if p > 0.3 else GREEN_D)
+            c.rect(u, 13, u + 1, 13, K)
+            c.px(u + 1, 12, hexc("4fb3a9") if i % 2 == 0 else GR_L)
+        c.px(14, 12, GREEN if f % 2 == 0 else GREEN_D)  # power / sys
+        c.px(13, 13, BLUE_D)
+    save(c, "switch_front", frametime=3)
+    t = Canvas()
+    noise(t, GR, 0.05, seed=42)
+    for z in (5, 7, 9):
+        t.rect(2, z, 13, z, GR_D)
+    t.rect(1, 11, 4, 11, hexc("4fb3a9"))
+    save(t, "switch_top")
+    b = Canvas()
+    noise(b, GR, 0.05, seed=43)
+    b.rect(2, 12, 3, 13, hexc("202020"))
+    for u in range(6, 14, 2):
+        b.px(u, 12, GR_D)
+        b.px(u, 13, GR_D)
+    save(b, "switch_back")
+
+
+def repeater_parts():
+    # front: body x 4..12, y 1..5 -> u 4..11, v 11..14
+    n = 6
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, LG, 0.04, seed=51)
+        panel_edges(c, 4, 11, 11, 14, LG_L, LG_D)
+        cols = [BLUE if f >= k and f < k + 3 else hexc("8aa0b8") for k in (0, 1, 2)]
+        c.px(7, 12, cols[0])
+        c.px(8, 12, cols[0])
+        c.px(6, 12, cols[1])
+        c.px(9, 12, cols[1])
+        c.px(5, 12, cols[2])
+        c.px(10, 12, cols[2])
+        c.px(10, 13, GREEN if f % 2 == 0 else GREEN_D)
+    save(c, "repeater_front", frametime=5)
+    t = Canvas()
+    noise(t, LG, 0.04, seed=52)
+    for (u, v) in ((6, 6), (9, 6), (6, 9), (9, 9)):
+        t.px(u, v, LG_D)
+    t.rect(6, 5, 9, 5, hexc("5fc8d8"))
+    t.rect(6, 10, 9, 10, hexc("5fc8d8"))
+    save(t, "repeater_top")
+
+
+def server_parts():
+    # tower body x 3..13, y 1..15, z 2..15; door north face u 3..12, v 1..14
+    t = Canvas()
+    noise(t, GR, 0.05, seed=61)
+    for z in range(4, 14, 2):
+        t.rect(5, z, 10, z, GR_D)
+    save(t, "server_top")
+    b = Canvas()
+    noise(b, GR, 0.05, seed=62)
+    # fan (u 4..11, v 2..9) and a port block
+    for v in range(2, 10):
+        for u in range(4, 12):
+            d = (u - 7.5) ** 2 + (v - 5.5) ** 2
+            if d <= 14:
+                b.px(u, v, K if (u + v) % 2 == 0 else GR_D)
+    b.px(7, 5, MET)
+    b.px(8, 6, MET)
+    for u in (5, 8):
+        b.rect(u, 11, u + 1, 12, K)
+        b.px(u, 12, G)
+    b.rect(10, 11, 11, 13, hexc("202020"))
+    save(b, "server_back")
+    for name, accent in (("dhcp_server", hexc("f2a83a")), ("dns_server", BLUE)):
+        d = Canvas()
+        noise(d, GR, 0.05, seed=63)
+        c = d
+        c.rect(3, 1, 12, 1, GR_HL)
+        c.rect(3, 1, 3, 14, GR_L)
+        c.rect(12, 2, 12, 14, GR_D)
+        c.rect(4, 14, 12, 14, GR_D)
+        # label strip and a small status window
+        c.rect(5, 3, 10, 3, accent)
+        c.rect(5, 4, 10, 4, shade(accent, 0.55))
+        # mesh
+        for v in range(6, 13):
+            for u in range(5, 11):
+                if (u + v) % 2 == 0:
+                    c.px(u, v, GR_D)
+        c.px(11, 3, GREEN)
+        save(d, name + "_door")
+
+
+def me_rack_parts():
+    side = Canvas()
+    noise(side, M, 0.05, seed=71)
+    side.rect(0, 0, 15, 0, L)
+    side.rect(0, 15, 15, 15, K)
+    side.rect(0, 1, 15, 1, ME_D)
+    side.rect(0, 14, 15, 14, ME_D)
+    for x in range(3, 14, 3):
+        side.rect(x, 4, x, 11, D)
+        side.rect(x + 1, 4, x + 1, 11, hexc("7a8296"))
+    save(side, "me_rack_side")
+    back = Canvas()
+    frame(back, ME)
+    recess(back, 3, 3, 12, 9)
+    for u in (4, 7, 10):
+        port(back, u, 5)
+    back.rect(5, 11, 10, 12, D)
+    save(back, "me_rack_back")
+    # controller door: dark panel with a glowing vertical slit (pulses)
+    n = 8
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, GR, 0.05, seed=72)
+        c.rect(1, 1, 14, 1, GR_HL)
+        c.rect(1, 1, 1, 14, GR_L)
+        c.rect(14, 2, 14, 14, GR_D)
+        c.rect(2, 14, 14, 14, GR_D)
+        glow = [ME_D, ME, ME_HI, ME, ME_D, ME_D, ME, ME_D][f]
+        c.rect(7, 3, 8, 12, ME_D)
+        c.rect(7, 4, 8, 11, glow)
+        c.rect(4, 3, 5, 3, ME)
+        c.rect(10, 12, 11, 12, G)
+        c.px(3, 8, MET_L)
+        c.px(3, 9, MET)
+    save(c, "me_controller_door", frametime=5, interpolate=True)
+    for tier, col in CPU_COLORS.items():
+        d = Canvas(4)
+        for f in range(4):
+            d.at(f)
+            noise(d, GR, 0.05, seed=73)
+            d.rect(1, 1, 14, 1, GR_HL)
+            d.rect(1, 1, 1, 14, GR_L)
+            d.rect(14, 2, 14, 14, GR_D)
+            d.rect(2, 14, 14, 14, GR_D)
+            d.rect(10, 2, 11, 13, col)
+            d.rect(10, 2, 10, 13, shade(col, 1.15))
+            d.rect(11, 2, 11, 13, shade(col, 0.75))
+            for i in range(4):
+                d.px(4 + i, 4, GREEN if (i + f) % 4 != 0 else GREEN_D)
+            for v in (7, 9, 11):
+                d.rect(4, v, 7, v, GR_D)
+            d.px(3, 8, MET_L)
+            d.px(3, 9, MET)
+        save(d, "me_crafting_cpu_" + tier + "_door", frametime=6)
+        s = Canvas()
+        noise(s, M, 0.05, seed=74)
+        s.rect(0, 0, 15, 0, L)
+        s.rect(0, 15, 15, 15, K)
+        s.rect(0, 2, 15, 3, col)
+        s.rect(0, 3, 15, 3, shade(col, 0.7))
+        for x in range(3, 14, 3):
+            s.rect(x, 6, x, 12, D)
+        save(s, "me_crafting_cpu_" + tier + "_rack")
+
+
+def me_drive_parts():
+    # bays: 2 x 5, rows v = 1 + 3r (2 px), columns u 2..7 / 9..14; MeDriveRenderer puts the LEDs at u 6 / 13, v 1 + 3r
+    c = Canvas()
+    c.rect(0, 0, 15, 15, D)
+    c.rect(0, 0, 15, 0, K)
+    for r in range(5):
+        v = 1 + 3 * r
+        for u0 in (2, 9):
+            c.rect(u0, v, u0 + 5, v + 1, K)
+            c.rect(u0, v + 1, u0 + 5, v + 1, P)
+            c.px(u0 + 4, v, hexc("2a2a2a"))
+        c.rect(1, v + 2, 14, v + 2, hexc("3a3346"))
+    save(c, "me_drive_bays")
+    # door: a frame (cutout), the bays show through
+    d = Canvas(fill=CLEAR)
+    d.rect(0, 0, 15, 0, MET_L)
+    d.rect(0, 0, 0, 15, MET_L)
+    d.rect(15, 0, 15, 15, MET_D)
+    d.rect(0, 15, 15, 15, MET_D)
+    for (x, y) in ((0, 0), (15, 0), (0, 15), (15, 15)):
+        d.px(x, y, G)
+    d.px(0, 7, ME)
+    d.px(0, 8, ME)
+    save(d, "me_drive_door")
+
+
+def terminal_parts():
+    # small keyboard shelf (up face x 3..12, z 9..11)
+    t = Canvas()
+    noise(t, GR, 0.05, seed=81)
+    for z in (9, 10, 11):
+        for x in range(4, 12):
+            if (x + z) % 2 == 0:
+                t.px(x, z, LG_D)
+    save(t, "terminal_keys")
+    # crafting pad: north face x 5..11, y 2..7 -> u 5..10, v 9..13
+    g = Canvas()
+    noise(g, hexc("6a5030"), 0.05, seed=82)
+    g.rect(5, 9, 10, 9, hexc("8a6a3a"))
+    for gy in range(3):
+        for gx in range(3):
+            g.rect(5 + gx * 2, 10 + gy, 5 + gx * 2, 10 + gy, hexc("c8a060"))
+    g.rect(5, 13, 10, 13, hexc("4a3820"))
+    save(g, "me_crafting_pad")
+    # its top (x 4..11, z 9..11): a 3x3 crafting grid seen from above
+    gt = Canvas()
+    noise(gt, hexc("6a5030"), 0.05, seed=84)
+    for gz in range(3):
+        for gx in range(3):
+            gt.rect(5 + gx * 2, 9 + gz, 5 + gx * 2, 9 + gz, hexc("c8a060"))
+    save(gt, "me_crafting_pad_top")
+
+
+def terminal_screen():
+    # wall screen: case x 1..15, y 1..15 -> u 1..14, v 1..14; four storage tiles and a status line, one tile blinks
+    n = 4
+    c = Canvas(n)
+    for f in range(n):
+        c.at(f)
+        noise(c, GR, 0.05, seed=83)
+        c.rect(1, 1, 14, 1, GR_HL)
+        c.rect(1, 14, 14, 14, GR_D)
+        c.rect(2, 2, 13, 11, SCREEN)
+        for i, (u, v) in enumerate(((3, 3), (8, 3), (3, 7), (8, 7))):
+            lit = i != f
+            c.rect(u, v, u + 3, v + 2, hexc("8a5a2a") if lit else hexc("4a3a2a"))
+            c.rect(u, v + 1, u + 3, v + 1, hexc("5a3a1a"))
+            c.px(u + 1, v + 1, G2 if lit else G)
+            c.px(u + 3, v + 2, GREEN if lit else AMBER)
+        c.rect(3, 12, 6, 12, hexc("4fb3a9"))
+        c.px(12, 12, GREEN if f % 2 == 0 else GREEN_D)
+        c.px(10, 12, BLUE_D)
+    save(c, "terminal_screen", frametime=12)
+
+
+def pc_parts():
+    k = Canvas()
+    noise(k, GR, 0.05, seed=91)
+    # keyboard: up face x 4..13, z 2..6
+    for z in (3, 4, 5):
+        for x in range(5, 13):
+            k.px(x, z, LG if (x + z) % 2 == 0 else LG_D)
+    k.rect(7, 6, 10, 6, LG_D)  # space bar row
+    save(k, "pc_keyboard")
+    b = Canvas()
+    noise(b, GR, 0.05, seed=92)
+    for v in range(3, 9, 2):
+        b.rect(3, v, 12, v, GR_D)
+    b.rect(7, 10, 8, 11, K)
+    save(b, "pc_back")
+
+
+def port_back():
+    c = Canvas()
+    noise(c, GR, 0.05, seed=101)
+    c.rect(5, 5, 10, 10, CU_D)
+    c.rect(6, 6, 9, 9, K)
+    c.rect(6, 9, 9, 9, D)
+    c.px(7, 6, G)
+    c.px(8, 6, G)
+    c.px(5, 5, CU_L)
+    save(c, "port_back")
+
+
+def relay_parts():
+    # housing x 3..13, y 1..7 -> front u 3..12, v 9..14
+    c = Canvas()
+    noise(c, hexc("3a2a2e"), 0.05, seed=111)
+    c.rect(3, 9, 12, 9, hexc("6a4a50"))
+    c.rect(4, 10, 11, 13, hexc("241a1c"))
+    c.rect(5, 11, 8, 13, hexc("b46a3a"))
+    for v in (11, 13):
+        c.rect(5, v, 8, v, hexc("d8925a"))
+    c.rect(9, 11, 10, 11, MET_L)
+    c.rect(10, 12, 10, 13, MET)
+    save(c, "relay_front")
+    t = Canvas()
+    noise(t, hexc("3a2a2e"), 0.05, seed=112)
+    t.rect(4, 5, 11, 5, hexc("6a4a50"))
+    t.rect(4, 9, 7, 9, RED)
+    t.px(10, 9, W)
+    save(t, "relay_top")
+
+
+def assembler_parts():
+    base = Canvas()
+    noise(base, M, 0.05, seed=121)
+    base.rect(0, 13, 15, 13, L)
+    base.rect(0, 15, 15, 15, K)
+    base.rect(5, 14, 10, 14, ME)
+    base.px(2, 14, G)
+    base.px(13, 14, G)
+    save(base, "me_assembler_base")
+    bed = Canvas()
+    noise(bed, D, 0.05, seed=122)
+    for i in (2, 13):
+        bed.rect(i, 2, i, 13, P)
+        bed.rect(2, i, 13, i, P)
+    for (x, y) in ((1, 1), (14, 1), (1, 14), (14, 14)):
+        bed.px(x, y, ME)
+    save(bed, "me_assembler_bed")
+    grid = Canvas()
+    noise(grid, hexc("6a5030"), 0.05, seed=123)
+    # 3x3 cells over x/z 4..11
+    for gz in range(3):
+        for gx in range(3):
+            x, z = 4 + gx * 3, 4 + gz * 3
+            grid.rect(x, z, x + 1, z + 1, hexc("c8a060"))
+            grid.px(x, z, hexc("e0c080"))
+    save(grid, "me_assembler_grid")
+    top = Canvas()
+    noise(top, M, 0.05, seed=124)
+    top.rect(0, 0, 15, 0, L)
+    top.rect(0, 2, 15, 2, K)
+    top.rect(4, 6, 11, 9, D)
+    top.rect(5, 7, 10, 8, ME_D)
+    save(top, "me_assembler_top")
+
+
+def sensor_parts():
+    # smoke cap: up face x 5..10, z 5..10
+    s = Canvas()
+    noise(s, WH, 0.03, seed=131)
+    for (x, z) in ((5, 5), (10, 5), (5, 10), (10, 10)):
+        s.px(x, z, hexc("cfcfca"))
+    s.rect(6, 6, 9, 9, hexc("d8d8d4"))
+    for (x, z) in ((6, 7), (9, 8), (7, 6), (8, 9)):
+        s.px(x, z, hexc("9a9a96"))
+    s.px(9, 6, RED)
+    save(s, "smoke_sensor_cap")
+    # rain funnel opening: up face x 4..11, z 4..11
+    r = Canvas()
+    noise(r, LG, 0.04, seed=132)
+    r.rect(5, 5, 10, 10, hexc("4a5266"))
+    r.rect(6, 6, 9, 9, hexc("3a4256"))
+    r.rect(7, 7, 8, 8, BLUE_D)
+    r.px(7, 7, BLUE)
+    save(r, "rain_sensor_funnel")
+    # rain gauge body: sides y 1..5 -> v 11..14, a blue water column with ticks
+    rb = Canvas()
+    noise(rb, LG, 0.04, seed=133)
+    rb.rect(7, 12, 8, 14, BLUE_D)
+    rb.px(7, 12, BLUE)
+    for v in (11, 13):
+        rb.px(6, v, LG_D)
+        rb.px(9, v, LG_D)
+    save(rb, "rain_sensor_body")
+    # player eye: up face x 6..9, z 6..9
+    e = Canvas()
+    noise(e, GR_D, 0.05, seed=134)
+    e.rect(6, 6, 9, 9, W)
+    e.rect(7, 6, 8, 9, hexc("5ab04a"))
+    e.rect(6, 7, 9, 8, hexc("5ab04a"))
+    e.px(7, 7, K)
+    e.px(8, 8, hexc("2f6a2a"))
+    e.px(8, 7, hexc("1a3a1a"))
+    e.px(7, 8, hexc("1a3a1a"))
+    save(e, "player_sensor_lens")
+    # redstone socket: up face x 4..11, z 4..11
+    rs = Canvas()
+    noise(rs, GR, 0.05, seed=135)
+    rs.rect(5, 5, 10, 10, hexc("5a1010"))
+    rs.rect(6, 6, 9, 9, hexc("2a0a0a"))
+    for (x, z) in ((4, 7), (4, 8), (11, 7), (11, 8), (7, 4), (8, 4), (7, 11), (8, 11)):
+        rs.px(x, z, hexc("8a1010"))
+    save(rs, "redstone_sensor_socket")
+    # thermometer tube: sides y 4..12 -> v 4..11; red column in the lower part
+    tt = Canvas()
+    tt.rect(0, 0, 15, 15, hexc("d8e4ee"))
+    tt.rect(0, 0, 15, 4, hexc("e8f0f6"))
+    tt.rect(0, 7, 15, 11, RED)
+    tt.rect(0, 7, 15, 7, hexc("ff8a6a"))
+    for v in (5, 7, 9):
+        tt.px(7, v, hexc("8a96a8"))
+    save(tt, "temperature_sensor_tube")
+    # water sensor housing top: a drop (x 5..10, z 5..10)
+    w = Canvas()
+    noise(w, hexc("3a6ae0"), 0.05, seed=136)
+    w.rect(7, 6, 8, 6, hexc("c8e0ff"))
+    w.rect(6, 7, 9, 9, hexc("c8e0ff"))
+    w.rect(7, 10, 8, 10, hexc("a0c0f0"))
+    w.px(7, 8, BLUE)
+    save(w, "water_sensor_top")
+    # generic sensor sides: light plastic with a status LED and the type colour band (y 0..2 -> v 14..15)
+    for sid, col in SENSOR_LABEL.items():
+        c = Canvas()
+        noise(c, GR, 0.05, seed=137)
+        c.rect(0, 14, 15, 14, col)
+        c.rect(0, 15, 15, 15, GR_D)
+        c.rect(0, 13, 15, 13, GR_L)
+        save(c, sid + "_base")
+
+
+# full-cube faces of the 0.14 / 0.15 boxes that the 0.16 models no longer use (still drawn above, then removed)
+OBSOLETE = ["access_point_side", "activator_back", "light_sensor_side", "light_sensor_top", "me_assembler_side",
+            "me_drive_front", "me_drive_side", "me_export_bus_back", "me_export_bus_side", "me_import_bus_back",
+            "me_import_bus_side", "me_pattern_provider_back", "motion_sensor_base", "motion_sensor_side", "pc_top",
+            "player_sensor_side", "rack_top", "rain_sensor_side", "rain_sensor_top", "redstone_sensor_side",
+            "relay_side", "repeater_side", "router_side", "sensor_top", "smoke_sensor_base", "smoke_sensor_bottom",
+            "smoke_sensor_side", "sound_sensor_side", "storage_interface_back", "switch_side",
+            "temperature_sensor_side", "terminal_side", "terminal_top", "water_sensor_side",
+            "m_led_amber", "m_led_blue", "m_led_green", "m_led_off"]
+
+
+def prune():
+    for n in OBSOLETE:
+        for ext in (".png", ".png.mcmeta"):
+            p = os.path.join(BLOCK, n + ext)
+            if os.path.exists(p):
+                os.remove(p)
+
+
+def models_all():
+    materials()
+    access_point_parts()
+    router_parts()
+    switch_parts()
+    repeater_parts()
+    server_parts()
+    me_rack_parts()
+    me_drive_parts()
+    terminal_parts()
+    terminal_screen()
+    pc_parts()
+    port_back()
+    relay_parts()
+    assembler_parts()
+    sensor_parts()
+
+
 if __name__ == "__main__":
     os.makedirs(BLOCK, exist_ok=True)
     os.makedirs(ITEM, exist_ok=True)
@@ -787,4 +1427,6 @@ if __name__ == "__main__":
     cable_item()
     me_all()
     me_craft_all()
+    models_all()
+    prune()
     print("textures written to", TEX)

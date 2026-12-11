@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "horonet:block/access_point"
+    },
+    "facing=east": {
+      "model": "horonet:block/access_point",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/access_point",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/access_point",
+      "y": 270
     }
   }
 }

@@ -1,12 +1,199 @@
 {
-  "parent": "minecraft:block/cube",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "horonet:block/me_pattern_provider_side",
-    "north": "horonet:block/me_pattern_provider_front",
-    "south": "horonet:block/me_pattern_provider_back",
-    "east": "horonet:block/me_pattern_provider_side",
-    "west": "horonet:block/me_pattern_provider_side",
-    "up": "horonet:block/me_pattern_provider_side",
-    "down": "horonet:block/me_pattern_provider_side"
-  }
+    "m_graphite": "horonet:block/m_graphite",
+    "me_pattern_provider_front": "horonet:block/me_pattern_provider_front",
+    "me_pattern_provider_side": "horonet:block/me_pattern_provider_side",
+    "port_back": "horonet:block/port_back",
+    "particle": "horonet:block/me_pattern_provider_side"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_pattern_provider_front"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#m_graphite"
+        },
+        "east": {
+          "uv": [
+            14,
+            0,
+            16,
+            16
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            2,
+            16
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            2
+          ],
+          "texture": "#m_graphite"
+        },
+        "down": {
+          "uv": [
+            0,
+            14,
+            16,
+            16
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        2
+      ],
+      "to": [
+        14,
+        14,
+        14
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#me_pattern_provider_side"
+        },
+        "east": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#me_pattern_provider_side"
+        },
+        "west": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#me_pattern_provider_side"
+        },
+        "up": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#me_pattern_provider_side"
+        },
+        "down": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#me_pattern_provider_side"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        14
+      ],
+      "to": [
+        12,
+        12,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ],
+          "texture": "#port_back"
+        },
+        "east": {
+          "uv": [
+            0,
+            4,
+            2,
+            12
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            14,
+            4,
+            16,
+            12
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            4,
+            14,
+            12,
+            16
+          ],
+          "texture": "#m_graphite"
+        },
+        "down": {
+          "uv": [
+            4,
+            0,
+            12,
+            2
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    }
+  ]
 }

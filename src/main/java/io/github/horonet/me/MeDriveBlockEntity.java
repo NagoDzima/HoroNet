@@ -45,6 +45,7 @@ public class MeDriveBlockEntity extends MeDeviceBlockEntity implements Container
                         (id, inv, p) -> new MeDriveMenu(id, inv, this, this, worldPosition),
                         net.minecraft.network.chat.Component.literal(hostname())),
                 buf -> buf.writeBlockPos(worldPosition));
+        io.github.horonet.net.Lids.open(player, worldPosition);
     }
     /** LED states sent to clients. */
     public static final int LED_NONE = 0;

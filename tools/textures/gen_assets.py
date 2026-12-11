@@ -1,11 +1,20 @@
-"""Generates HoroNet 0.14 blockstates, block / item models, loot tables, recipes and the pickaxe tag.
+"""Generates HoroNet blockstates, block / item models, loot tables, recipes and the pickaxe tag.
 
-Run from anywhere:  python tools/textures/gen_assets.py
-Hand-made files of older blocks (router, dhcp_server, dns_server, repeater, terminal, scenario_controller) are
-left alone, except that their loot tables / tag entries are rewritten identically.
+Run from anywhere:  python tools/textures/gen_assets.py   (after gen_textures.py)
+Since 0.16 every device block has a custom-geometry model described as cuboids in models16.py; this script writes
+the model JSONs, the blockstates (facing / open / powered variants), the Java hit boxes
+(src/main/java/io/github/horonet/net/DeviceLookData.java) and a Blockbench file per block (branding/models/).
+Loot tables of the older hand-made blocks are left alone.
 """
+import base64
 import json
+import math
 import os
+import sys
+import uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import models16  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -54,60 +63,194 @@ def blockstate(name, obj):
 
 # ------------------------------------------------------------------------------------------------ models
 
-def simple_blocks():
-    tops = {"switch": "switch_top", "access_point": "access_point_top", "pc": "pc_top", "relay": "relay_top",
-            "rain_sensor": "rain_sensor_top", "light_sensor": "light_sensor_top"}
-    bottoms = {"smoke_sensor": "smoke_sensor_bottom"}
-    for b in NEW_SIMPLE:
-        default = "sensor_top" if b in SENSORS else "rack_top"
-        top = tops.get(b, default)
-        bottom = bottoms.get(b, "sensor_top" if b in SENSORS else "rack_top")
-        block_model(b, {
-            "parent": "minecraft:block/cube_bottom_top",
-            "textures": {"top": tex(top), "bottom": tex(bottom), "side": tex(b + "_side")},
-        })
-        blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
-        item_model(b, {"parent": f"{NS}:block/{b}"})
-
-
 FACING = {"north": {}, "east": {"y": 90}, "south": {"y": 180}, "west": {"y": 270},
           "up": {"x": 270}, "down": {"x": 90}}
+HORIZONTAL = {"north": {}, "east": {"y": 90}, "south": {"y": 180}, "west": {"y": 270}}
+ATTACH = {"up": {}, "down": {"x": 180}, "north": {"x": 90}, "east": {"x": 90, "y": 90},
+          "south": {"x": 90, "y": 180}, "west": {"x": 90, "y": 270}}
+MOUNT_ROT = {"HORIZONTAL": HORIZONTAL, "FACING": FACING, "ATTACH": ATTACH, "NONE": {"": {}}}
 
 
-def me_blocks():
-    tops = {"me_controller": "me_controller_top"}
-    for b in ME_SIMPLE:
-        block_model(b, {
-            "parent": "minecraft:block/cube_bottom_top",
-            "textures": {"top": tex(tops.get(b, "me_top")), "bottom": tex("me_top"), "side": tex(b + "_side")},
-        })
-        blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
-        item_model(b, {"parent": f"{NS}:block/{b}"})
-    for b in ME_CRAFT_PLAIN:
-        block_model(b, {
-            "parent": "minecraft:block/cube_bottom_top",
-            "textures": {"top": tex("me_top"), "bottom": tex("me_top"), "side": tex(b + "_side")},
-        })
-        blockstate(b, {"variants": {"": {"model": f"{NS}:block/{b}"}}})
-        item_model(b, {"parent": f"{NS}:block/{b}"})
+def r4(v):
+    v = round(v, 4)
+    return int(v) if v == int(v) else v
+
+
+def element_json(b):
+    e = {"from": [r4(v) for v in b.f], "to": [r4(v) for v in b.t]}
+    if b.rot:
+        axis, angle, origin = b.rot
+        e["rotation"] = {"angle": angle, "axis": axis, "origin": [r4(v) for v in origin]}
+    faces = {}
+    for fc, (t, uv) in b.face_list().items():
+        f = {"uv": [r4(v) for v in uv], "texture": "#" + t}
+        faces[fc] = f
+    e["faces"] = faces
+    return e
+
+
+def bbox(boxes):
+    lo = [min(b.f[i] for b in boxes) for i in range(3)]
+    hi = [max(b.t[i] for b in boxes) for i in range(3)]
+    return lo, hi
+
+
+def model_json(m, boxes):
+    texs = sorted({t for b in boxes for t, _ in b.face_list().values()})
+    textures = {t: tex(t) for t in texs}
+    textures["particle"] = tex(m.particle or main_tex(boxes))
+    out = {"parent": "minecraft:block/block", "render_type": "minecraft:cutout"}
+    if not m.ao:
+        out["ambientocclusion"] = False
+    out["textures"] = textures
+    out["elements"] = [element_json(b) for b in boxes]
+    return out
+
+
+def main_tex(boxes):
+    """The texture of the biggest box (particles)."""
+    big = max(boxes, key=lambda b: (b.t[0] - b.f[0]) * (b.t[1] - b.f[1]) * (b.t[2] - b.f[2]))
+    return big.tex
+
+
+def item_display(m):
+    lo, hi = bbox([b for b in m.boxes if min(b.f) >= 0 and max(b.t) <= 16])
+    size = max(hi[i] - lo[i] for i in range(3))
+    s = 0.625 * min(1.6, max(1.0, 13.0 / size))
+    cy = (lo[1] + hi[1]) / 2
+    ty = round(-s * (cy - 8) * 0.87, 2)
+    if s == 0.625 and abs(ty) < 0.5:
+        return None
+    return {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, ty, 0], "scale": [round(s, 3)] * 3},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, ty, 0], "scale": [round(s * 0.8, 3)] * 3},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.4, 0.4, 0.4]},
+    }
+
+
+def blockstate_for(m):
+    rots = MOUNT_ROT[m.mount]
+    v = {}
+    for d, r in rots.items():
+        key = f"facing={d}" if d else ""
+        if m.lid:
+            for o in ("false", "true"):
+                name = m.block + ("_open" if o == "true" else "")
+                v[(key + "," if key else "") + "open=" + o] = dict({"model": f"{NS}:block/{name}"}, **r)
+        elif m.alt:
+            v[(key + "," if key else "") + "powered=false"] = dict({"model": f"{NS}:block/{m.block}"}, **r)
+            for suffix in m.alt:
+                v[(key + "," if key else "") + "powered=true"] = dict({"model": f"{NS}:block/{m.block}{suffix}"}, **r)
+        else:
+            v[key] = dict({"model": f"{NS}:block/{m.block}"}, **r)
+    return {"variants": v}
+
+
+def java_data(models):
+    seen = {}
+    for m in models:
+        seen.setdefault(m.kind, m)
+    lines = []
+    for kind, m in seen.items():
+        boxes = ", ".join("{" + ", ".join(str(float(v)) for v in h) + "}" for h in m.hit)
+        lines.append(f"            Map.entry(Kind.{kind}, new DeviceLook(DeviceLook.Mount.{m.mount}, "
+                     f"{'true' if m.lid else 'false'}, new double[][] {{{boxes}}}))")
+    body = ",\n".join(lines)
+    src = f"""package io.github.horonet.net;
+
+import java.util.Map;
+
+/** GENERATED by tools/textures/gen_assets.py from tools/textures/models16.py: do not edit by hand. */
+final class DeviceLookData {{
+    private DeviceLookData() {{}}
+
+    static final DeviceLook FULL = new DeviceLook(DeviceLook.Mount.NONE, false, new double[][] {{{{0, 0, 0, 16, 16, 16}}}});
+
+    static final Map<Kind, DeviceLook> LOOKS = Map.ofEntries(
+{body});
+}}
+"""
+    path = os.path.join(ROOT, "src", "main", "java", "io", "github", "horonet", "net", "DeviceLookData.java")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(src)
+
+
+def bbmodel(m):
+    """A Blockbench (Java Block/Item) project per model variant, textures embedded."""
+    out_dir = os.path.join(ROOT, "branding", "models")
+    os.makedirs(out_dir, exist_ok=True)
+    for name, boxes in m.variants():
+        texs = sorted({t for b in boxes for t, _ in b.face_list().values()})
+        tex_index = {t: i for i, t in enumerate(texs)}
+        textures = []
+        for t in texs:
+            path = os.path.join(ASSETS, "textures", "block", t + ".png")
+            with open(path, "rb") as fh:
+                data = base64.b64encode(fh.read()).decode("ascii")
+            from PIL import Image
+            w, h = Image.open(path).size
+            textures.append({
+                "path": "", "name": t + ".png", "folder": "block", "namespace": NS, "id": str(tex_index[t]),
+                "width": w, "height": h, "uv_width": 16, "uv_height": 16, "particle": False,
+                "render_mode": "default", "render_sides": "auto", "frame_time": 1, "frame_order_type": "loop",
+                "frame_order": "", "frame_interpolate": False, "visible": True, "internal": True, "saved": True,
+                "uuid": str(uuid.uuid5(uuid.NAMESPACE_URL, NS + t)),
+                "relative_path": f"../../src/main/resources/assets/horonet/textures/block/{t}.png",
+                "source": "data:image/png;base64," + data,
+            })
+        elements = []
+        for i, b in enumerate(boxes):
+            rot = [0, 0, 0]
+            origin = [8, 8, 8]
+            if b.rot:
+                axis, angle, o = b.rot
+                rot["xyz".index(axis)] = angle
+                origin = list(o)
+            faces = {}
+            for fc in models16.FACES:
+                fl = b.face_list()
+                if fc in fl:
+                    t, uv = fl[fc]
+                    faces[fc] = {"uv": uv, "texture": tex_index[t]}
+                else:
+                    faces[fc] = {"uv": [0, 0, 0, 0], "texture": None}
+            elements.append({
+                "name": b.name or f"part{i}", "box_uv": False, "rescale": False, "locked": False,
+                "render_order": "default", "allow_mirror_modeling": True,
+                "from": b.f, "to": b.t, "autouv": 0, "color": i % 8, "origin": origin, "rotation": rot,
+                "faces": faces, "type": "cube", "uuid": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{name}/{i}")),
+            })
+        proj = {
+            "meta": {"format_version": "4.10", "model_format": "java_block", "box_uv": False},
+            "name": name, "parent": "", "ambientocclusion": m.ao, "front_gui_light": False,
+            "visible_box": [1, 1, 0], "variable_placeholders": "", "variable_placeholder_buttons": [],
+            "unhandled_root_fields": {}, "resolution": {"width": 16, "height": 16},
+            "elements": elements, "outliner": [e["uuid"] for e in elements], "textures": textures,
+        }
+        with open(os.path.join(out_dir, name + ".bbmodel"), "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(proj, fh, indent=1)
+
+
+def device_models():
+    models = models16.build()
+    for m in models:
+        for name, boxes in m.variants():
+            block_model(name, model_json(m, boxes))
+        blockstate(m.block, blockstate_for(m))
+        item = {"parent": f"{NS}:block/{m.block}"}
+        disp = item_display(m)
+        if disp:
+            item["display"] = disp
+        item_model(m.block, item)
+        bbmodel(m)
+    java_data(models)
+    return models
+
+
+def item_models():
     for i in (["storage_cell_" + t for t in ME_TIERS] + ["storage_component_" + t for t in ME_TIERS]
               + ["blank_pattern", "pattern"]):
         item_model(i, {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{i}"}})
-
-
-def directional_blocks():
-    for b in DIRECTIONAL + ME_DIRECTIONAL:
-        side = tex(b + "_side")
-        block_model(b, {
-            "parent": "minecraft:block/cube",
-            "textures": {
-                "particle": side, "north": tex(b + "_front"), "south": tex(b + "_back"),
-                "east": side, "west": side, "up": side, "down": side,
-            },
-        })
-        blockstate(b, {"variants": {f"facing={f}": dict({"model": f"{NS}:block/{b}"}, **r)
-                                    for f, r in FACING.items()}})
-        item_model(b, {"parent": f"{NS}:block/{b}"})
 
 
 def face(uv, cull=None):
@@ -252,9 +395,8 @@ def tags():
 
 
 if __name__ == "__main__":
-    simple_blocks()
-    directional_blocks()
-    me_blocks()
+    device_models()
+    item_models()
     cable()
     loot()
     recipes()

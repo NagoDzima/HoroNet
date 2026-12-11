@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "horonet:block/me_terminal"
+    },
+    "facing=east": {
+      "model": "horonet:block/me_terminal",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "horonet:block/me_terminal",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "horonet:block/me_terminal",
+      "y": 270
     }
   }
 }

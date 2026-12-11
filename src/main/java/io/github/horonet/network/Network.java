@@ -12,7 +12,7 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("14");
+        PayloadRegistrar registrar = event.registrar("15");
         io.github.horonet.me.MePayloads.register(registrar);
         io.github.horonet.me.craft.CraftPayloads.register(registrar);
 
@@ -65,6 +65,12 @@ public final class Network {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) {
                         io.github.horonet.net.DeviceUi.handle(player, payload);
+                    }
+                });
+        registrar.playToServer(DeviceClosePayload.TYPE, DeviceClosePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        io.github.horonet.net.Lids.close(player, payload.pos());
                     }
                 });
         registrar.playToClient(BoundManagerPayload.TYPE, BoundManagerPayload.STREAM_CODEC,

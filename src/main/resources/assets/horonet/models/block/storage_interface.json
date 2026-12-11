@@ -1,12 +1,200 @@
 {
-  "parent": "minecraft:block/cube",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "horonet:block/storage_interface_side",
-    "north": "horonet:block/storage_interface_front",
-    "south": "horonet:block/storage_interface_back",
-    "east": "horonet:block/storage_interface_side",
-    "west": "horonet:block/storage_interface_side",
-    "up": "horonet:block/storage_interface_side",
-    "down": "horonet:block/storage_interface_side"
-  }
+    "m_copper": "horonet:block/m_copper",
+    "m_graphite": "horonet:block/m_graphite",
+    "port_back": "horonet:block/port_back",
+    "storage_interface_front": "horonet:block/storage_interface_front",
+    "storage_interface_side": "horonet:block/storage_interface_side",
+    "particle": "horonet:block/storage_interface_side"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        1,
+        0
+      ],
+      "to": [
+        15,
+        15,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#storage_interface_front"
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#m_graphite"
+        },
+        "east": {
+          "uv": [
+            14,
+            1,
+            16,
+            15
+          ],
+          "texture": "#m_copper"
+        },
+        "west": {
+          "uv": [
+            0,
+            1,
+            2,
+            15
+          ],
+          "texture": "#m_copper"
+        },
+        "up": {
+          "uv": [
+            1,
+            0,
+            15,
+            2
+          ],
+          "texture": "#m_copper"
+        },
+        "down": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": "#m_copper"
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        3,
+        2
+      ],
+      "to": [
+        13,
+        13,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": "#storage_interface_side"
+        },
+        "east": {
+          "uv": [
+            4,
+            3,
+            14,
+            13
+          ],
+          "texture": "#storage_interface_side"
+        },
+        "west": {
+          "uv": [
+            2,
+            3,
+            12,
+            13
+          ],
+          "texture": "#storage_interface_side"
+        },
+        "up": {
+          "uv": [
+            3,
+            2,
+            13,
+            12
+          ],
+          "texture": "#storage_interface_side"
+        },
+        "down": {
+          "uv": [
+            3,
+            4,
+            13,
+            14
+          ],
+          "texture": "#storage_interface_side"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        5,
+        12
+      ],
+      "to": [
+        11,
+        11,
+        16
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ],
+          "texture": "#port_back"
+        },
+        "east": {
+          "uv": [
+            0,
+            5,
+            4,
+            11
+          ],
+          "texture": "#m_graphite"
+        },
+        "west": {
+          "uv": [
+            12,
+            5,
+            16,
+            11
+          ],
+          "texture": "#m_graphite"
+        },
+        "up": {
+          "uv": [
+            5,
+            12,
+            11,
+            16
+          ],
+          "texture": "#m_graphite"
+        },
+        "down": {
+          "uv": [
+            5,
+            0,
+            11,
+            4
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    }
+  ]
 }

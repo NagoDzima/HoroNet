@@ -1,10 +1,34 @@
 {
   "variants": {
-    "powered=false": {
+    "facing=north,powered=false": {
       "model": "horonet:block/scenario_controller"
     },
-    "powered=true": {
+    "facing=north,powered=true": {
       "model": "horonet:block/scenario_controller_on"
+    },
+    "facing=east,powered=false": {
+      "model": "horonet:block/scenario_controller",
+      "y": 90
+    },
+    "facing=east,powered=true": {
+      "model": "horonet:block/scenario_controller_on",
+      "y": 90
+    },
+    "facing=south,powered=false": {
+      "model": "horonet:block/scenario_controller",
+      "y": 180
+    },
+    "facing=south,powered=true": {
+      "model": "horonet:block/scenario_controller_on",
+      "y": 180
+    },
+    "facing=west,powered=false": {
+      "model": "horonet:block/scenario_controller",
+      "y": 270
+    },
+    "facing=west,powered=true": {
+      "model": "horonet:block/scenario_controller_on",
+      "y": 270
     }
   }
 }

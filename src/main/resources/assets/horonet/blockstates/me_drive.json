@@ -1,26 +1,49 @@
 {
   "variants": {
-    "facing=north": {
+    "facing=north,open=false": {
       "model": "horonet:block/me_drive"
     },
-    "facing=east": {
+    "facing=north,open=true": {
+      "model": "horonet:block/me_drive_open"
+    },
+    "facing=east,open=false": {
       "model": "horonet:block/me_drive",
       "y": 90
     },
-    "facing=south": {
+    "facing=east,open=true": {
+      "model": "horonet:block/me_drive_open",
+      "y": 90
+    },
+    "facing=south,open=false": {
       "model": "horonet:block/me_drive",
       "y": 180
     },
-    "facing=west": {
+    "facing=south,open=true": {
+      "model": "horonet:block/me_drive_open",
+      "y": 180
+    },
+    "facing=west,open=false": {
       "model": "horonet:block/me_drive",
       "y": 270
     },
-    "facing=up": {
+    "facing=west,open=true": {
+      "model": "horonet:block/me_drive_open",
+      "y": 270
+    },
+    "facing=up,open=false": {
       "model": "horonet:block/me_drive",
       "x": 270
     },
-    "facing=down": {
+    "facing=up,open=true": {
+      "model": "horonet:block/me_drive_open",
+      "x": 270
+    },
+    "facing=down,open=false": {
       "model": "horonet:block/me_drive",
+      "x": 90
+    },
+    "facing=down,open=true": {
+      "model": "horonet:block/me_drive_open",
       "x": 90
     }
   }

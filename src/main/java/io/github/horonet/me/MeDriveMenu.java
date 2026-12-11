@@ -52,6 +52,14 @@ public class MeDriveMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (player instanceof ServerPlayer sp) {
+            io.github.horonet.net.Lids.close(sp, pos);
+        }
+    }
+
+    @Override
     public boolean stillValid(Player player) {
         return drive.stillValid(player);
     }

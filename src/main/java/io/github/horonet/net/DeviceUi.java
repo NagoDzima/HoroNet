@@ -54,6 +54,7 @@ public final class DeviceUi {
             return;
         }
         sync(player, be, true);
+        Lids.open(player, be.getBlockPos());
     }
 
     /** Sends the device's data; open = open the screen, otherwise only refresh. */

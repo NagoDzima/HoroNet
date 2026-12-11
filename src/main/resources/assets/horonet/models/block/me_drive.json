@@ -1,12 +1,142 @@
 {
-  "parent": "minecraft:block/cube",
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "horonet:block/me_drive_side",
-    "north": "horonet:block/me_drive_front",
-    "south": "horonet:block/me_drive_back",
-    "east": "horonet:block/me_drive_side",
-    "west": "horonet:block/me_drive_side",
-    "up": "horonet:block/me_drive_side",
-    "down": "horonet:block/me_drive_side"
-  }
+    "m_metal": "horonet:block/m_metal",
+    "me_drive_back": "horonet:block/me_drive_back",
+    "me_drive_bays": "horonet:block/me_drive_bays",
+    "me_drive_door": "horonet:block/me_drive_door",
+    "me_rack_side": "horonet:block/me_rack_side",
+    "me_top": "horonet:block/me_top",
+    "particle": "horonet:block/me_rack_side"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        1
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_drive_bays"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_drive_back"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            15,
+            16
+          ],
+          "texture": "#me_rack_side"
+        },
+        "west": {
+          "uv": [
+            1,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_rack_side"
+        },
+        "up": {
+          "uv": [
+            0,
+            1,
+            16,
+            16
+          ],
+          "texture": "#me_top"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            15
+          ],
+          "texture": "#me_top"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_drive_door"
+        },
+        "east": {
+          "uv": [
+            15,
+            0,
+            16,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            1,
+            16
+          ],
+          "texture": "#m_metal"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            1
+          ],
+          "texture": "#m_metal"
+        },
+        "down": {
+          "uv": [
+            0,
+            15,
+            16,
+            16
+          ],
+          "texture": "#m_metal"
+        }
+      }
+    }
+  ]
 }
