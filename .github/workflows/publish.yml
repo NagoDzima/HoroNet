@@ -165,4 +165,4 @@ jobs:
 
       - name: CurseForge not configured
         if: steps.check.outputs.exists == 'false' && (env.CURSEFORGE_PROJECT == '' || env.HAS_CURSEFORGE_TOKEN != 'true')
-        run: echo "::notice::CurseForge skipped: set variable CURSEFORGE_PROJECT_ID and secret CURSEFORGE_TOKEN to enable it."
+        run: echo "::notice::CurseForge skipped, set variable CURSEFORGE_PROJECT_ID and secret CURSEFORGE_TOKEN to enable it."
