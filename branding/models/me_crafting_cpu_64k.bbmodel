@@ -110,7 +110,7 @@
    "uuid": "8deb11c1-3ec9-5972-bfc9-73885cc8709f"
   },
   {
-   "name": "part1",
+   "name": "door",
    "box_uv": false,
    "rescale": false,
    "locked": false,
@@ -150,12 +150,12 @@
     },
     "south": {
      "uv": [
-      0,
-      0,
-      0,
-      0
+      1,
+      1,
+      15,
+      15
      ],
-     "texture": null
+     "texture": 0
     },
     "east": {
      "uv": [
@@ -198,7 +198,7 @@
    "uuid": "9c0c96f3-1c3f-5a93-b917-76e4a6d7ec2d"
   },
   {
-   "name": "part2",
+   "name": "handle",
    "box_uv": false,
    "rescale": false,
    "locked": false,

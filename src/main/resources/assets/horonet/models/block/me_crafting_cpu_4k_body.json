@@ -1,0 +1,81 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "me_crafting_cpu_4k_rack": "horonet:block/me_crafting_cpu_4k_rack",
+    "me_crafting_cpu_4k_side": "horonet:block/me_crafting_cpu_4k_side",
+    "me_rack_back": "horonet:block/me_rack_back",
+    "me_top": "horonet:block/me_top",
+    "particle": "horonet:block/me_crafting_cpu_4k_rack"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        1
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_crafting_cpu_4k_side"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_rack_back"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            15,
+            16
+          ],
+          "texture": "#me_crafting_cpu_4k_rack"
+        },
+        "west": {
+          "uv": [
+            1,
+            0,
+            16,
+            16
+          ],
+          "texture": "#me_crafting_cpu_4k_rack"
+        },
+        "up": {
+          "uv": [
+            0,
+            1,
+            16,
+            16
+          ],
+          "texture": "#me_top"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            15
+          ],
+          "texture": "#me_top"
+        }
+      }
+    }
+  ]
+}

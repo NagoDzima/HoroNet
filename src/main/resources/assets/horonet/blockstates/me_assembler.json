@@ -1,7 +1,7 @@
 {
   "variants": {
     "": {
-      "model": "horonet:block/me_assembler"
+      "model": "horonet:block/me_assembler_body"
     }
   }
 }

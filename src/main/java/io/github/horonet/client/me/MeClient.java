@@ -26,8 +26,19 @@ public final class MeClient {
             event.register(io.github.horonet.me.craft.CraftRegistry.PROVIDER_MENU.get(),
                     io.github.horonet.client.me.craft.PatternProviderScreen::new);
         });
-        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
-                event.registerBlockEntityRenderer(MeRegistry.DRIVE_BE.get(), MeDriveRenderer::new));
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
+            event.registerBlockEntityRenderer(MeRegistry.DRIVE_BE.get(), MeDriveRenderer::new);
+            // lid blocks: servers share DEVICE_BE with other devices, DoorRenderer returns at once for blocks without OPEN
+            event.registerBlockEntityRenderer(io.github.horonet.terminal.HoroRegistry.DEVICE_BE.get(),
+                    io.github.horonet.client.DoorRenderer::new);
+            event.registerBlockEntityRenderer(MeRegistry.CONTROLLER_BE.get(), io.github.horonet.client.DoorRenderer::new);
+            event.registerBlockEntityRenderer(io.github.horonet.me.craft.CraftRegistry.CPU_BE.get(),
+                    io.github.horonet.client.DoorRenderer::new);
+            event.registerBlockEntityRenderer(io.github.horonet.me.craft.CraftRegistry.ASSEMBLER_BE.get(),
+                    AssemblerRenderer::new);
+        });
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
+                io.github.horonet.client.DoorRenderer.registerModels(event));
     }
 
     public static void handleList(MePayloads.ListSync p) {

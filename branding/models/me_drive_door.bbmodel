@@ -1,0 +1,166 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "java_block",
+  "box_uv": false
+ },
+ "name": "me_drive_door",
+ "parent": "",
+ "ambientocclusion": true,
+ "front_gui_light": false,
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 16,
+  "height": 16
+ },
+ "elements": [
+  {
+   "name": "door",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    0,
+    0
+   ],
+   "to": [
+    16,
+    16,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    8,
+    8,
+    8
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0.0,
+      0.0,
+      16.0,
+      16.0
+     ],
+     "texture": 1
+    },
+    "south": {
+     "uv": [
+      0.0,
+      0.0,
+      16.0,
+      16.0
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      15,
+      0.0,
+      16.0,
+      16.0
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0.0,
+      0.0,
+      1,
+      16.0
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      0.0,
+      0.0,
+      16.0,
+      1
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0.0,
+      15,
+      16.0,
+      16.0
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "1e9ae217-4c1f-595c-a9be-4df671553f92"
+  }
+ ],
+ "outliner": [
+  "1e9ae217-4c1f-595c-a9be-4df671553f92"
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "m_metal.png",
+   "folder": "block",
+   "namespace": "horonet",
+   "id": "0",
+   "width": 16,
+   "height": 16,
+   "uv_width": 16,
+   "uv_height": 16,
+   "particle": false,
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "11de0f0d-6a26-5fb9-8dc3-49bf25a70b8d",
+   "relative_path": "../../src/main/resources/assets/horonet/textures/block/m_metal.png",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABu0lEQVR4nFVTW3IbMQwDKa3WyUzam/czF8gRm7je1YMdQKvUle2xXgRBELJf7x9hBsAMMQLmhnqeSCnBU0KMATNHaxXujhEBNwdH7w35/vWJlDMiYm6kjNYbkif03hEIbFsRAMe2bWgB9NaQc0a+vbxiDC42jBFwNxRcF7ZNwByl7DAzseDZpriO3FvFGAOtNRg/Pukya62ngFlirVVznrGk+rgL2EcwuAIzESKGsp7nQWGU5TgO1c059+p5SCMmzkTbby+iRS1G70gpLzSBcU1BSb/VqnvcI2OPdYnBY6gbSywYJFQpRd3QfikqhYMdyaqDwvQukUiNgHN+MeGdizLxJbaZgPPbj59T6QhQj+dAlsNACTS/JCUgJWUXHn/uApAgq4yrjTISjeP+3z+TkDHXme0iUvEk+FhO26H9yWSCr0C6lR7hyF+fv2cJDKaVzfSjA7k5+24CZeC/si6z+ZNolu3bebN9SZkXdZa37zeZSvR5xvZwMh/H7MQSaRpnDu6rnDGQngBz2Xe4MxPfQtcB20MbmyWxWOD0xmo53yPvZr6B3h9X6ybqcZDVptdJDVgVWdLSq1wmY8xfHi5JYEgVUU4AAAAASUVORK5CYII="
+  },
+  {
+   "path": "",
+   "name": "me_drive_door.png",
+   "folder": "block",
+   "namespace": "horonet",
+   "id": "1",
+   "width": 16,
+   "height": 16,
+   "uv_width": 16,
+   "uv_height": 16,
+   "particle": false,
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "03afcdfa-a716-5fc2-9947-367e493a870e",
+   "relative_path": "../../src/main/resources/assets/horonet/textures/block/me_drive_door.png",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAATElEQVR4nGO8PNvq/0PFHgZygPz9EgaGLXuO/SdLNwMDQ1ZhzX8mBgoB06gBDEzdPFwDHIilX74NsAsYRg1gBGXn6decyAqJTK19DAD7ohP2q+MThgAAAABJRU5ErkJggg=="
+  }
+ ]
+}

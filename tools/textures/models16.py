@@ -42,21 +42,61 @@ class Box:
         return out
 
 
+class Door:
+    """A hinged front lid. boxes: the door (and its latch) in the CLOSED position, in the same coordinates as the body.
+    pivot: (x, z) of the vertical hinge axis in model pixels (north frame, front at z = 0). The hinge sits on the door's
+    outer front edge, in the middle of the door thickness, so the door never cuts through the body's side wall.
+    The door swings towards -z (out of the front); sign is -1 when the door extends towards -x from the hinge."""
+
+    def __init__(self, boxes, pivot):
+        self.boxes, self.pivot = boxes, pivot
+        cx = sum((b.f[0] + b.t[0]) / 2 for b in boxes) / len(boxes)
+        self.sign = -1 if cx < pivot[0] else 1
+
+
+class Part:
+    """A sliding part (assembler arm): boxes at the rest position, moved by a renderer along `axis` by up to `travel` px."""
+
+    def __init__(self, name, boxes, axis="x", travel=4.5):
+        self.name, self.boxes, self.axis, self.travel = name, boxes, axis, travel
+
+
 class Model:
-    def __init__(self, block, kind, mount, boxes, hit, lid=None, alt=None, ao=True, particle=None):
-        """lid: (closed boxes, open boxes); alt: {suffix: {old texture: new texture}} extra variants."""
+    def __init__(self, block, kind, mount, boxes, hit, door=None, alt=None, ao=True, particle=None, parts=None):
+        """door: Door (lid); parts: [Part] moving parts; alt: {suffix: {old texture: new texture}} extra variants.
+
+        Model files per block: <block> = body + closed door + parts at rest (items, GUI, preview, Blockbench),
+        and when something moves also <block>_body (static chunk model: the blockstate uses it for every state),
+        <block>_door and <block>_<part.name> (standalone models drawn by a block entity renderer)."""
         self.block, self.kind, self.mount = block, kind, mount
-        self.boxes, self.hit, self.lid, self.alt = boxes, hit, lid, alt or {}
+        self.boxes, self.hit, self.door, self.alt = boxes, hit, door, alt or {}
+        self.parts = parts or []
         self.ao = ao
         self.particle = particle
 
+    @property
+    def lid(self):
+        return self.door is not None
+
+    def moving(self):
+        """(suffix, boxes) of every animated piece."""
+        out = []
+        if self.door:
+            out.append(("door", self.door.boxes))
+        for p in self.parts:
+            out.append((p.name, p.boxes))
+        return out
+
+    def full(self):
+        return self.boxes + [b for _, bx in self.moving() for b in bx]
+
     def variants(self):
         """(model name, boxes) for every model file of this block."""
-        if self.lid:
-            closed, opened = self.lid
-            out = [(self.block, self.boxes + closed), (self.block + "_open", self.boxes + opened)]
-        else:
-            out = [(self.block, self.boxes)]
+        out = [(self.block, self.full())]
+        if self.moving():
+            out.append((self.block + "_body", self.boxes))
+            for suffix, bx in self.moving():
+                out.append((f"{self.block}_{suffix}", bx))
         for suffix, remap in self.alt.items():
             bx = []
             for b in self.boxes:
@@ -77,29 +117,21 @@ def tower(name):
         Box((3, 1, 2), (13, 15, 15), "m_perforated",
             faces={"north": name + "_side", "up": "server_top", "down": "m_graphite", "south": "server_back"}),
     ]
-    closed = [
-        Box((3, 1, 1), (13, 15, 2), "m_graphite_dark", faces={"north": name + "_door"}, skip=("south",)),
-        Box((4, 6, 0), (5, 10, 1), "m_metal", skip=("south",)),
-    ]
-    opened = [
-        Box((13, 1, -9), (14, 15, 1), "m_graphite_dark", faces={"east": name + "_door", "west": "m_graphite_dark"},
-            uv={"east": [3, 1, 13, 15], "west": [0, 1, 10, 15], "north": [0, 1, 1, 15], "south": [0, 1, 1, 15],
-                "up": [13, 0, 14, 10], "down": [13, 0, 14, 10]}),
-        Box((14, 6, -8), (15, 10, -7), "m_metal", skip=("west",),
-            uv={f: [0, 0, 1, 4] for f in FACES}),
-    ]
-    return body, (closed, opened)
+    # hinge: east edge of the door (x = 13), middle of its 1 px thickness (z = 1.5)
+    door = Door([
+        Box((3, 1, 1), (13, 15, 2), "m_graphite_dark", faces={"north": name + "_door"}, name="door"),
+        Box((4, 6, 0), (5, 10, 1), "m_metal", skip=("south",), name="latch"),
+    ], pivot=(13, 1.5))
+    return body, door
 
 
 def rack(inside, door, side, top="me_top", back="me_rack_back"):
     body = [Box((0, 0, 1), (16, 16, 16), side, faces={"north": inside, "up": top, "down": "me_top", "south": back})]
-    closed = [Box((1, 1, 0), (15, 15, 1), "m_graphite_dark", faces={"north": door}, skip=("south",)),
-              Box((2, 7, -0.5), (3, 10, 0), "m_metal", skip=("south",), uv={f: [0, 0, 1, 3] for f in FACES})]
-    opened = [Box((15, 1, -14), (16, 15, 0), "m_graphite_dark", faces={"east": door},
-                  uv={"east": [1, 1, 15, 15], "west": [1, 1, 15, 15], "north": [0, 1, 1, 15], "south": [0, 1, 1, 15],
-                      "up": [15, 0, 16, 14], "down": [15, 0, 16, 14]}),
-              Box((16, 7, -13), (16.5, 10, -12), "m_metal", skip=("west",), uv={f: [0, 0, 1, 3] for f in FACES})]
-    return body, (closed, opened)
+    # hinge: east edge of the door (x = 15), middle of its thickness (z = 0.5)
+    door = Door([Box((1, 1, 0), (15, 15, 1), "m_graphite_dark", faces={"north": door}, name="door"),
+                 Box((2, 7, -0.5), (3, 10, 0), "m_metal", skip=("south",), uv={f: [0, 0, 1, 3] for f in FACES},
+                     name="handle")], pivot=(15, 0.5))
+    return body, door
 
 
 def sensor_base(sid, x0=4, x1=12, h=2):
@@ -145,7 +177,7 @@ def build():
 
     for n, kind in (("dhcp_server", "DHCP_SERVER"), ("dns_server", "DNS_SERVER")):
         body, lid = tower(n)
-        M.append(Model(n, kind, "HORIZONTAL", body, hit=[(3, 0, 1, 13, 15, 15)], lid=lid))
+        M.append(Model(n, kind, "HORIZONTAL", body, hit=[(3, 0, 1, 13, 15, 15)], door=lid))
 
     M.append(Model("pc", "PC", "HORIZONTAL", [
         Box((1, 5, 10), (15, 15, 12), "m_graphite", faces={"north": "pc_side", "south": "pc_back"}),
@@ -247,21 +279,18 @@ def build():
 
     # ---------------------------------------------------------------- ME
     body, lid = rack("me_controller_side", "me_controller_door", "me_rack_side", top="me_controller_top")
-    M.append(Model("me_controller", "ME_CONTROLLER", "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)], lid=lid))
+    M.append(Model("me_controller", "ME_CONTROLLER", "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)], door=lid))
     for t in ("1k", "4k", "16k", "64k"):
         body, lid = rack("me_crafting_cpu_" + t + "_side", "me_crafting_cpu_" + t + "_door",
                          "me_crafting_cpu_" + t + "_rack")
         M.append(Model("me_crafting_cpu_" + t, "ME_CRAFTING_CPU", "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)],
-                       lid=lid))
-    door_uv = {"north": [0, 0, 16, 16], "south": [0, 0, 16, 16], "east": [0, 0, 16, 16], "west": [0, 0, 16, 16]}
+                       door=lid))
+    # hinge: east edge of the door (x = 16), middle of its thickness (z = 0.5); swings out 0.5 px past the cell
     M.append(Model("me_drive", "ME_DRIVE", "FACING", [
         Box((0, 0, 1), (16, 16, 16), "me_rack_side", faces={"north": "me_drive_bays", "up": "me_top", "down": "me_top",
                                                             "south": "me_drive_back"}),
-    ], hit=[(0, 0, 0, 16, 16, 16)], lid=(
-        [Box((0, 0, 0), (16, 16, 1), "m_metal", faces={"north": "me_drive_door"}, skip=("south",))],
-        [Box((15, 0, -16), (16, 16, 0), "m_metal", faces={"east": "me_drive_door", "west": "me_drive_door"},
-             uv={"east": [0, 0, 16, 16], "west": [0, 0, 16, 16], "north": [15, 0, 16, 16], "south": [0, 0, 1, 16],
-                 "up": [15, 0, 16, 16], "down": [15, 0, 16, 16]})])))
+    ], hit=[(0, 0, 0, 16, 16, 16)], door=Door(
+        [Box((0, 0, 0), (16, 16, 1), "m_metal", faces={"north": "me_drive_door"}, name="door")], pivot=(16, 0.5))))
     M.append(Model("me_terminal", "ME_TERMINAL", "HORIZONTAL", [
         Box((1, 1, 12), (15, 15, 16), "m_graphite", faces={"north": "me_terminal_side", "up": "m_vent"}),
     ], hit=[(1, 1, 12, 15, 15, 16)]))
@@ -294,8 +323,13 @@ def build():
         Box((0, 13, 0), (16, 16, 16), "m_casing", faces={"up": "me_assembler_top", "down": "me_assembler_bed"}),
         *[Box((x, 3, z), (x + 2, 13, z + 2), "m_metal", skip=("up", "down")) for x in (0, 14) for z in (0, 14)],
         Box((4, 3, 4), (12, 4, 12), "m_wood", faces={"up": "me_assembler_grid"}, skip=("down",)),
-        Box((1, 12, 7), (15, 13, 9), "m_metal", skip=("up",)),
-        Box((7, 7, 7), (9, 12, 9), "m_graphite_dark", skip=("up",)),
-        Box((6, 6, 6), (10, 7, 10), "m_glow_me"),
-    ], hit=[(0, 0, 0, 16, 16, 16)], ao=False))
+        Box((1, 12, 7), (15, 13, 9), "m_metal", skip=("up",), name="rail"),
+    ], hit=[(0, 0, 0, 16, 16, 16)], ao=False, parts=[
+        # the arm slides along the rail (x) while the assembler crafts: carriage, shaft and the glowing head
+        Part("arm", [
+            Box((6, 11, 6.5), (10, 13, 9.5), "m_graphite", skip=("up",), name="carriage"),
+            Box((7, 7, 7), (9, 11, 9), "m_graphite_dark", skip=("up", "down"), name="shaft"),
+            Box((6, 6, 6), (10, 7, 10), "m_glow_me", name="head"),
+        ], axis="x", travel=4.5),
+    ]))
     return M

@@ -47,6 +47,9 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     private final EventLog log = new EventLog();
     /** Redstone output 0..15 (sensors / actuators / scenario). */
     protected int redstone;
+    /** Client-only animation state of the front lid (see client/DoorRenderer): progress 0..1, -1 = not started. */
+    public float doorProgress = -1f;
+    public float doorClock;
 
     @Nullable public HostConfig host;
     @Nullable public RouterConfig router;

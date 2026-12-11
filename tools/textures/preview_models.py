@@ -81,11 +81,12 @@ def proj(p):
     return (sum(a * b for a, b in zip(q, R)), -sum(a * b for a, b in zip(q, U)), sum(a * b for a, b in zip(q, D)))
 
 
-def polys(model):
+def polys(model, post=None):
     texs = model["textures"]
     out = []
     for e in model["elements"]:
-        rf = rot_fn(e.get("rotation"))
+        rf0 = rot_fn(e.get("rotation"))
+        rf = (lambda p: post(rf0(p))) if post else rf0
         for face, fd in e["faces"].items():
             n = rf((8 + NORMAL[face][0], 8 + NORMAL[face][1], 8 + NORMAL[face][2]))
             o = rf((8, 8, 8))
@@ -131,12 +132,15 @@ def box_edges(b):
     return out
 
 
-def render(name, hit):
+def load(name):
     with open(os.path.join(ASSETS, "models", "block", name + ".json"), encoding="utf-8") as fh:
-        model = json.load(fh)
-    ps = polys(model)
+        return json.load(fh)
+
+
+def render(name, hit, ps=None, label=None, scale=8.5):
+    if ps is None:
+        ps = polys(load(name))
     ps.sort(key=lambda p: p[0])
-    scale = 8.5
     img = Image.new("RGBA", (TILE, TILE), (52, 56, 64, 255))
     dr = ImageDraw.Draw(img)
     cx, cy = TILE / 2, TILE / 2 + 5
@@ -145,14 +149,72 @@ def render(name, hit):
         dr.line([tf(proj(a)), tf(proj(b))], fill=(90, 96, 108, 255))
     for _, pts, col in ps:
         dr.polygon([tf(p) for p in pts], fill=col, outline=col)
-    for h in hit:
+    for h in hit if label is None else ():
         for a, b in box_edges(h):
             dr.line([tf(proj(a)), tf(proj(b))], fill=(255, 60, 60, 255))
-    dr.text((6, TILE - 14), name, fill=(240, 240, 240, 255))
+    dr.text((6, TILE - 14), label or name, fill=(240, 240, 240, 255))
     return img
 
 
+def swing(pivot, sign, deg):
+    """Point transform of the renderer: rotate about the vertical hinge by -sign*... (door opens towards -z)."""
+    phi = math.radians(-deg * (-sign))        # see client/DoorRenderer: yaw = -sign * angle ... verified below
+    c, s = math.cos(phi), math.sin(phi)
+
+    def f(p):
+        dx, dz = p[0] - pivot[0], p[2] - pivot[1]
+        return (pivot[0] + dx * c + dz * s, p[1], pivot[1] - dx * s + dz * c)
+    return f
+
+
+def inside(p, boxes, eps=0.02):
+    return any(all(b.f[i] + eps < p[i] < b.t[i] - eps for i in range(3)) for b in boxes)
+
+
+def clip_check(m, deg_list=(0, 15, 30, 45, 60, 75, 90, 95)):
+    """Samples the closed door volume, swings it and reports points inside a body box."""
+    d = m.door
+    worst = {}
+    for deg in deg_list:
+        f = swing(d.pivot, d.sign, deg)
+        bad = 0
+        for b in d.boxes:
+            n = [max(2, int((b.t[i] - b.f[i]) / 0.5) + 1) for i in range(3)]
+            for i in range(n[0]):
+                for j in range(n[1]):
+                    for k in range(n[2]):
+                        p = [b.f[a] + (b.t[a] - b.f[a]) * (i, j, k)[a] / (n[a] - 1) for a in range(3)]
+                        if inside(f(p), m.boxes):
+                            bad += 1
+        worst[deg] = bad
+    return worst
+
+
+def doors_sheet():
+    models = [m for m in models16.build() if m.door]
+    angles = (0, 30, 60, 90)
+    sheet = Image.new("RGBA", (len(angles) * TILE, (len(models) + 1) * TILE), (30, 32, 36, 255))
+    for r, m in enumerate(models):
+        res = clip_check(m)
+        print(m.block, "clipping samples per angle:", res)
+        for c, deg in enumerate(angles):
+            ps = polys(load(m.block + "_body")) + polys(load(m.block + "_door"), swing(m.door.pivot, m.door.sign, deg))
+            sheet.paste(render(m.block, [], ps, f"{m.block} door {deg} deg", 7.0), (c * TILE, r * TILE))
+    m = next(x for x in models16.build() if x.parts)
+    p = m.parts[0]
+    for c, off in enumerate((-p.travel, 0, p.travel)):
+        arm = lambda q, o=off: (q[0] + o, q[1], q[2])
+        ps = polys(load(m.block + "_body")) + polys(load(m.block + "_" + p.name), arm)
+        sheet.paste(render(m.block, [], ps, f"{m.block} {p.name} {off:+.1f} px", 8.5), (c * TILE, len(models) * TILE))
+    out = os.path.join(ROOT, "branding", "models", "preview_doors.png")
+    sheet.save(out)
+    print(out)
+
+
 def main(only):
+    if only == ["doors"]:
+        doors_sheet()
+        return
     items = []
     for m in models16.build():
         for name, _ in m.variants():

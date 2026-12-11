@@ -2,13 +2,13 @@ package io.github.horonet.client.me;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.horonet.client.DoorRenderer;
 import io.github.horonet.me.MeDriveBlockEntity;
 import io.github.horonet.net.DirectionalDeviceBlock;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
 
@@ -26,17 +26,13 @@ public class MeDriveRenderer implements BlockEntityRenderer<MeDriveBlockEntity> 
         if (!st.hasProperty(DirectionalDeviceBlock.FACING)) {
             return;
         }
-        Direction f = st.getValue(DirectionalDeviceBlock.FACING);
-        if (f.getAxis().isVertical()) {
-            return;
-        }
+        DoorRenderer.draw(be, partial, pose, buffers, light, overlay);
         pose.pushPose();
-        pose.translate(0.5, 0.5, 0.5);
-        pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-f.toYRot()));
-        // now +Z is the front; the bays sit 1 px behind the door (model: body from z = 1), draw just in front of them
-        pose.translate(-0.5, -0.5, 0.5 - 1f / 16f + 0.002);
+        // same transform as the blockstate: the model faces north (front at z = 0), bays start 1 px behind the door
+        DoorRenderer.orient(pose, st);
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         Matrix4f m = pose.last().pose();
+        float z = 1f / 16f - 0.002f;
         for (int i = 0; i < MeDriveBlockEntity.SLOTS; i++) {
             int led = be.led(i);
             int col = !be.ledOnline() || led == MeDriveBlockEntity.LED_NONE ? 0xFF202020
@@ -44,20 +40,26 @@ public class MeDriveRenderer implements BlockEntityRenderer<MeDriveBlockEntity> 
                     : led == MeDriveBlockEntity.LED_FULL_SOON ? 0xFFFFA020 : 0xFF30FF50;
             int c = i % 2;
             int r = i / 2;
-            // bays (texture me_drive_bays): u 2..7 and 9..14, rows v = 1 + 3r (2 px); LED at u 6 / 13 on the top row
-            float x0 = (c == 0 ? 6f : 13f) / 16f;
+            // bays (texture me_drive_bays): LED at texture u 6 / 13, row v = 1 + 3r; the north face mirrors u (x = 16 - u)
+            float u = c == 0 ? 6f : 13f;
+            float x1 = (16f - u) / 16f;
+            float x0 = x1 - 1f / 16f;
             float y1 = 1f - (1f + r * 3f) / 16f;
-            float x1 = x0 + 1f / 16f;
             float y0 = y1 - 1f / 16f;
-            quad(vc, m, x0, y0, x1, y1, col);
+            quad(vc, m, x0, y0, x1, y1, z, col);
         }
         pose.popPose();
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f m, float x0, float y0, float x1, float y1, int argb) {
-        vc.addVertex(m, x0, y0, 0).setColor(argb);
-        vc.addVertex(m, x1, y0, 0).setColor(argb);
-        vc.addVertex(m, x1, y1, 0).setColor(argb);
-        vc.addVertex(m, x0, y1, 0).setColor(argb);
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox(MeDriveBlockEntity be) {
+        return new net.minecraft.world.phys.AABB(be.getBlockPos()).inflate(1.0);
+    }
+
+    private static void quad(VertexConsumer vc, Matrix4f m, float x0, float y0, float x1, float y1, float z, int argb) {
+        vc.addVertex(m, x0, y0, z).setColor(argb);
+        vc.addVertex(m, x1, y0, z).setColor(argb);
+        vc.addVertex(m, x1, y1, z).setColor(argb);
+        vc.addVertex(m, x0, y1, z).setColor(argb);
     }
 }

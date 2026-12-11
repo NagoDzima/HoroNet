@@ -339,6 +339,15 @@
           ],
           "texture": "#dhcp_server_door"
         },
+        "south": {
+          "uv": [
+            3,
+            1,
+            13,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
         "east": {
           "uv": [
             14,

@@ -41,6 +41,11 @@ public class AssemblerBlockEntity extends MeDeviceBlockEntity {
     private int progress;
     private int retry;
     private long crafted;
+    /** Synced to clients: the arm moves while a job is in the assembler. Client-only: arm animation state. */
+    private boolean working;
+    public float armPhase;
+    public float armAmp;
+    public float armClock = Float.NaN;
 
     public AssemblerBlockEntity(BlockPos pos, BlockState state) {
         super(CraftRegistry.ASSEMBLER_BE.get(), pos, state);
@@ -72,6 +77,10 @@ public class AssemblerBlockEntity extends MeDeviceBlockEntity {
     @Override
     public void serverTick() {
         super.serverTick();
+        if (level instanceof ServerLevel s && working != (cpu != null)) {
+            working = cpu != null;
+            s.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
         if (!(level instanceof ServerLevel sl) || cpu == null) {
             return;
         }
@@ -155,6 +164,34 @@ public class AssemblerBlockEntity extends MeDeviceBlockEntity {
         step = -1;
         progress = 0;
         setChanged();
+    }
+
+    public boolean working() {
+        return working;
+    }
+
+    @Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag t = new CompoundTag();
+        t.putBoolean("working", working);
+        return t;
+    }
+
+    @Override
+    public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        working = tag.getBoolean("working");
+    }
+
+    @Override
+    public void onDataPacket(net.minecraft.network.Connection net,
+                             net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket pkt,
+                             HolderLookup.Provider registries) {
+        working = pkt.getTag().getBoolean("working");
     }
 
     /** Everything in here, for dropping when the block breaks. */

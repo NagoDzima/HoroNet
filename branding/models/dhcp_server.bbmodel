@@ -462,7 +462,7 @@
    "uuid": "1524a558-0eed-50eb-b480-aa8c60cb4880"
   },
   {
-   "name": "part5",
+   "name": "door",
    "box_uv": false,
    "rescale": false,
    "locked": false,
@@ -502,12 +502,12 @@
     },
     "south": {
      "uv": [
-      0,
-      0,
-      0,
-      0
+      3,
+      1,
+      13,
+      15
      ],
-     "texture": null
+     "texture": 3
     },
     "east": {
      "uv": [
@@ -550,7 +550,7 @@
    "uuid": "4d550167-f0de-5eeb-9249-f68cbefa92ae"
   },
   {
-   "name": "part6",
+   "name": "latch",
    "box_uv": false,
    "rescale": false,
    "locked": false,

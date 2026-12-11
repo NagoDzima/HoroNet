@@ -5,112 +5,22 @@
     "m_graphite_dark": "horonet:block/m_graphite_dark",
     "m_metal": "horonet:block/m_metal",
     "me_crafting_cpu_1k_door": "horonet:block/me_crafting_cpu_1k_door",
-    "me_crafting_cpu_1k_rack": "horonet:block/me_crafting_cpu_1k_rack",
-    "me_crafting_cpu_1k_side": "horonet:block/me_crafting_cpu_1k_side",
-    "me_rack_back": "horonet:block/me_rack_back",
-    "me_top": "horonet:block/me_top",
-    "particle": "horonet:block/me_crafting_cpu_1k_rack"
+    "particle": "horonet:block/m_graphite_dark"
   },
   "elements": [
     {
       "from": [
-        0,
-        0,
-        1
-      ],
-      "to": [
-        16,
-        16,
-        16
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#me_crafting_cpu_1k_side"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#me_rack_back"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            15,
-            16
-          ],
-          "texture": "#me_crafting_cpu_1k_rack"
-        },
-        "west": {
-          "uv": [
-            1,
-            0,
-            16,
-            16
-          ],
-          "texture": "#me_crafting_cpu_1k_rack"
-        },
-        "up": {
-          "uv": [
-            0,
-            1,
-            16,
-            16
-          ],
-          "texture": "#me_top"
-        },
-        "down": {
-          "uv": [
-            0,
-            0,
-            16,
-            15
-          ],
-          "texture": "#me_top"
-        }
-      }
-    },
-    {
-      "from": [
-        15,
         1,
-        -14
-      ],
-      "to": [
-        16,
-        15,
+        1,
         0
       ],
+      "to": [
+        15,
+        15,
+        1
+      ],
       "faces": {
         "north": {
-          "uv": [
-            0,
-            1,
-            1,
-            15
-          ],
-          "texture": "#m_graphite_dark"
-        },
-        "south": {
-          "uv": [
-            0,
-            1,
-            1,
-            15
-          ],
-          "texture": "#m_graphite_dark"
-        },
-        "east": {
           "uv": [
             1,
             1,
@@ -119,7 +29,7 @@
           ],
           "texture": "#me_crafting_cpu_1k_door"
         },
-        "west": {
+        "south": {
           "uv": [
             1,
             1,
@@ -128,21 +38,39 @@
           ],
           "texture": "#m_graphite_dark"
         },
-        "up": {
+        "east": {
           "uv": [
             15,
-            0,
+            1,
             16,
-            14
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
+        "west": {
+          "uv": [
+            0,
+            1,
+            1,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
+        "up": {
+          "uv": [
+            1,
+            0,
+            15,
+            1
           ],
           "texture": "#m_graphite_dark"
         },
         "down": {
           "uv": [
+            1,
             15,
-            0,
-            16,
-            14
+            15,
+            16
           ],
           "texture": "#m_graphite_dark"
         }
@@ -150,14 +78,14 @@
     },
     {
       "from": [
-        16,
+        2,
         7,
-        -13
+        -0.5
       ],
       "to": [
-        16.5,
+        3,
         10,
-        -12
+        0
       ],
       "faces": {
         "north": {
@@ -169,7 +97,7 @@
           ],
           "texture": "#m_metal"
         },
-        "south": {
+        "east": {
           "uv": [
             0,
             0,
@@ -178,7 +106,7 @@
           ],
           "texture": "#m_metal"
         },
-        "east": {
+        "west": {
           "uv": [
             0,
             0,

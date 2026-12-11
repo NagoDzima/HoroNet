@@ -101,6 +101,15 @@
           ],
           "texture": "#me_crafting_cpu_1k_door"
         },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#m_graphite_dark"
+        },
         "east": {
           "uv": [
             15,

@@ -294,3 +294,20 @@
   час зупинки сервера всі дверцята зачиняються. `onPlace` не позначає мережу брудною, коли змінюється стан того самого блока.
 - ME-накопичувач: бокси на z = 1 під рамкою дверцят. `MeDriveRenderer`: світлодіоди на u 6/13, v 1+3r, на 1 px углиб.
 - 0.16.0 у грі ще НЕ перевірена (зібрано без помилок). Не запушено.
+
+## Стан на 0.16.1 (2026-12-11) — анімації
+- Протокол не змінювався (`registrar("15")`), `mod_version` 0.16.1. У грі ще НЕ перевірено (зібрано без помилок).
+- Анімовано: дверцята (`dhcp_server`, `dns_server`, `me_controller`, `me_crafting_cpu_*`, `me_drive`) і рука `me_assembler`.
+- `models16.py`: `Door(boxes у закритому положенні, pivot=(x,z))` (петля на зовнішньому передньому ребрі, посередині товщини)
+  і `Part(name, boxes, axis, travel)`. Генератор пише `<name>` (повна модель для предметів), `<name>_body` (її використовує
+  blockstate для обох значень OPEN), `<name>_door`, `<name>_<part>` та `net/AnimData.java` (генерований: петлі й хід).
+  Старі `_open` моделі видаляє `prune_models()` у `gen_assets.py`. `preview_models.py doors` малює `branding/models/preview_doors.png`
+  і перевіряє, що двері не заходять у корпус (0..95 градусів).
+- `client/DoorRenderer<T>`: стан анімації в полях `doorProgress/doorClock` BE (перший кадр без програвання), кут = ease-out * 95
+  градусів, модель через `ModelEvent.RegisterAdditional` + `ModelResourceLocation.standalone`, `renderModel` у `Sheets.cutoutBlockSheet()`,
+  bounding box +1 блок. Один тип BE має один рендерер: DEVICE_BE (спільний з комутатором тощо; без OPEN виходить одразу),
+  CONTROLLER_BE, CPU_BE; накопичувач викликає `DoorRenderer.draw` зсередини `MeDriveRenderer` (там же LED, тепер у системі
+  координат blockstate, тож вертикальні накопичувачі теж працюють). `AssemblerRenderer` рухає `me_assembler_arm` синусом, коли
+  `AssemblerBlockEntity.working()` (прапорець іде в `getUpdateTag`/`getUpdatePacket`, `sendBlockUpdated` лише при зміні).
+- Нова анімована частина: додай `Part` у `models16.py`, запусти `gen_assets.py`, зареєструй рендерер на типі BE в `MeClient.register`
+  (модель підхопиться з `AnimData.PARTS`), синхронізуй стан через update tag.

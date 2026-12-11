@@ -100,6 +100,15 @@
           ],
           "texture": "#me_drive_door"
         },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#m_metal"
+        },
         "east": {
           "uv": [
             15,
