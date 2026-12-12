@@ -144,7 +144,7 @@ CABINET = {
     "PORT_X0": 2.5, "PORT_DX": 2.2,      # centre of device port n: X0 + DX * n
     "SHELF_Y0": 13.0, "SHELF_DY": 3.0,   # centre height of shelf n (0 = top): Y0 - DY * n
     "UPLINK_X0": 3.5, "UPLINK_DX": 3.0, "UPLINK_Y": 1.7,
-    "HIT_W": 1.1, "HIT_H": 1.3,          # half size of the clickable area of a port
+    "HIT_W": 1.1, "HIT_H": 1.1,          # half size of the clickable area of a port
 }
 CABINET_UNITS = ("router", "switch", "dhcp_server", "dns_server")
 CABLE_COLORS = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan",

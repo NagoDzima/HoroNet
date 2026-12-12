@@ -12,5 +12,5 @@ final class CabinetLayoutData {
     static final double UPLINK_DX = 3.0;
     static final double UPLINK_Y = 1.7;
     static final double HIT_W = 1.1;
-    static final double HIT_H = 1.3;
+    static final double HIT_H = 1.1;
 }
