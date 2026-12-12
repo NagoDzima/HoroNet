@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.github.horonet.HoroNet;
 import io.github.horonet.net.AnimData;
+import io.github.horonet.net.DoorAnim;
 import io.github.horonet.net.NetDeviceBlockEntity;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,6 +18,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -84,6 +86,11 @@ public class DoorRenderer<T extends NetDeviceBlockEntity> implements BlockEntity
     /** Draws the lid of the block entity (no-op for blocks without one). */
     public static void draw(NetDeviceBlockEntity be, float partial, PoseStack pose, MultiBufferSource buffers,
                             int light, int overlay) {
+        draw(be, be.door, partial, pose, buffers, light, overlay);
+    }
+
+    public static void draw(BlockEntity be, DoorAnim anim, float partial, PoseStack pose, MultiBufferSource buffers,
+                            int light, int overlay) {
         BlockState st = be.getBlockState();
         if (!st.hasProperty(BlockStateProperties.OPEN) || be.getLevel() == null) {
             return;
@@ -95,16 +102,16 @@ public class DoorRenderer<T extends NetDeviceBlockEntity> implements BlockEntity
         }
         float target = st.getValue(BlockStateProperties.OPEN) ? 1f : 0f;
         float now = be.getLevel().getGameTime() + partial;
-        if (be.doorProgress < 0f) {
-            be.doorProgress = target; // first render (chunk load): no replay
+        if (anim.progress < 0f) {
+            anim.progress = target; // first render (chunk load): no replay
         } else {
-            float dt = Math.max(0f, Math.min(4f, now - be.doorClock));
+            float dt = Math.max(0f, Math.min(4f, now - anim.clock));
             float step = dt / TICKS;
-            be.doorProgress = target > be.doorProgress ? Math.min(target, be.doorProgress + step)
-                    : Math.max(target, be.doorProgress - step);
+            anim.progress = target > anim.progress ? Math.min(target, anim.progress + step)
+                    : Math.max(target, anim.progress - step);
         }
-        be.doorClock = now;
-        float p = be.doorProgress;
+        anim.clock = now;
+        float p = anim.progress;
         float eased = 1f - (1f - p) * (1f - p) * (1f - p);
         BakedModel model = Minecraft.getInstance().getModelManager().getModel(MODELS.get(block));
         pose.pushPose();

@@ -22,6 +22,7 @@
     "horonet:redstone_sensor",
     "horonet:storage_interface",
     "horonet:activator",
+    "horonet:cabinet",
     "horonet:me_controller",
     "horonet:me_terminal",
     "horonet:me_crafting_terminal",

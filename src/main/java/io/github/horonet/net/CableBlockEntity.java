@@ -1,5 +1,6 @@
 package io.github.horonet.net;
 
+import io.github.horonet.net.cabinet.CabinetBlock;
 import io.github.horonet.net.engine.NetEngine;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.Collections;
@@ -72,6 +73,9 @@ public class CableBlockEntity extends BlockEntity {
                 for (DyeColor c : CableBlock.strands(level, n).keySet()) {
                     next.computeIfPresent(c, (k, m) -> m | bit);
                 }
+            } else if (ns.getBlock() instanceof CabinetBlock && CabinetBlock.facing(ns) == dir) {
+                plugs.remove(dir); // the cabinet's back face takes every strand (its uplink ports)
+                next.replaceAll((c, mask) -> mask | bit);
             } else if (ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite())) {
                 DyeColor c = plug(dir);
                 plugs.put(dir, c);

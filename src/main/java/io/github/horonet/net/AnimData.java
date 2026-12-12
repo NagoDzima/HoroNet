@@ -11,6 +11,7 @@ public final class AnimData {
     private AnimData() {}
 
     public static final Map<String, float[]> DOORS = Map.ofEntries(
+            Map.entry("cabinet", new float[] {16.0f, 0.5f, -1.0f}),
             Map.entry("dhcp_server", new float[] {13.0f, 1.5f, -1.0f}),
             Map.entry("dns_server", new float[] {13.0f, 1.5f, -1.0f}),
             Map.entry("me_controller", new float[] {15.0f, 0.5f, -1.0f}),

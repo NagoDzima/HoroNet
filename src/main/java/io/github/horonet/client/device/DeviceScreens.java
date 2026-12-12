@@ -52,24 +52,28 @@ public final class DeviceScreens {
         }
     }
 
-    private static final Map<BlockPos, ConsoleState> CONSOLES = new LinkedHashMap<>(16, 0.75f, true) {
+    private record Target(BlockPos pos, int slot) {
+    }
+
+    private static final Map<Target, ConsoleState> CONSOLES = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<BlockPos, ConsoleState> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<Target, ConsoleState> eldest) {
             return size() > 32;
         }
     };
 
-    static ConsoleState console(BlockPos pos) {
-        return CONSOLES.computeIfAbsent(pos.immutable(), p -> new ConsoleState());
+    static ConsoleState console(BlockPos pos, int slot) {
+        return CONSOLES.computeIfAbsent(new Target(pos.immutable(), slot), p -> new ConsoleState());
     }
 
-    private static DeviceScreen current(BlockPos pos) {
-        return Minecraft.getInstance().screen instanceof DeviceScreen s && s.pos().equals(pos) ? s : null;
+    private static DeviceScreen current(BlockPos pos, int slot) {
+        return Minecraft.getInstance().screen instanceof DeviceScreen s && s.pos().equals(pos) && s.slot() == slot
+                ? s : null;
     }
 
     /** Right-click: open the screen for this device (replace any open one). */
     public static void open(DeviceSyncPayload payload) {
-        DeviceScreen open = current(payload.pos());
+        DeviceScreen open = current(payload.pos(), payload.slot());
         if (open != null && open.kind() == payload.kindEnum()) {
             open.update(payload);
             return;
@@ -79,7 +83,7 @@ public final class DeviceScreens {
 
     /** Fresh data after a command: refresh the screen if it shows this device, otherwise ignore. */
     public static void update(DeviceSyncPayload payload) {
-        DeviceScreen open = current(payload.pos());
+        DeviceScreen open = current(payload.pos(), payload.slot());
         if (open != null) {
             open.update(payload);
         }
@@ -90,7 +94,7 @@ public final class DeviceScreens {
         if (payload.tablet()) {
             return;
         }
-        DeviceScreen open = current(payload.pos());
+        DeviceScreen open = current(payload.pos(), payload.slot());
         if (open != null) {
             open.onOutput(payload);
         }
@@ -104,6 +108,6 @@ public final class DeviceScreens {
      */
     public static void openScenarioRules(BlockPos pos) {
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                new io.github.horonet.network.DeviceCommandPayload(pos, false, io.github.horonet.net.DeviceUi.OPEN_RULES));
+                new io.github.horonet.network.DeviceCommandPayload(pos, -1, false, io.github.horonet.net.DeviceUi.OPEN_RULES));
     }
 }

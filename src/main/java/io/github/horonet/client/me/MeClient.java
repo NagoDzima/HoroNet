@@ -28,6 +28,8 @@ public final class MeClient {
         });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
             event.registerBlockEntityRenderer(MeRegistry.DRIVE_BE.get(), MeDriveRenderer::new);
+            event.registerBlockEntityRenderer(io.github.horonet.terminal.HoroRegistry.CABINET_BE.get(),
+                    io.github.horonet.client.CabinetRenderer::new);
             // lid blocks: servers share DEVICE_BE with other devices, DoorRenderer returns at once for blocks without OPEN
             event.registerBlockEntityRenderer(io.github.horonet.terminal.HoroRegistry.DEVICE_BE.get(),
                     io.github.horonet.client.DoorRenderer::new);
@@ -39,6 +41,9 @@ public final class MeClient {
         });
         modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
                 io.github.horonet.client.DoorRenderer.registerModels(event));
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
+                io.github.horonet.client.CabinetRenderer.registerModels(event));
+        io.github.horonet.client.CabinetRenderer.registerHighlight();
     }
 
     public static void handleList(MePayloads.ListSync p) {

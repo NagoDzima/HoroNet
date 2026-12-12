@@ -295,3 +295,12 @@ public fields of the block entity (`host`, `router`, `sw`, `wifi`, `dhcp`, `dns`
   (cable multipart), blockstates, item models, recipes, loot tables, mineable tag, guide book chapters.
 - Lang keys: each package writes its own fragments to `lang-src/<pkg>.en_us.json` and `lang-src/<pkg>.uk_ua.json`
   (repo root); the coordinator merges them into the real lang files.
+
+## 10. Server cabinet (0.17)
+- One block, 4 shelves for router / switch / DHCP server / DNS server. A shelf device behaves like the block device;
+  it is addressed by (cabinet position, slot), key `b<pos>:<slot>`, and keeps its own MAC.
+- Physical links of shelf devices are patch cords only (ports have no faces). A cord joins two ports, in the same
+  cabinet or in two cabinets up to 8 blocks apart with the same owner.
+- Uplink ports: one per cable colour entering the back face (at most 4). A patched uplink joins that colour strand.
+- Each cord adds 1 block to the segment length; `maxCableLength` applies to cables and cords together.
+- Removing a device or breaking the cabinet drops its cords; the configuration travels in the item.

@@ -192,7 +192,9 @@ public class NetDeviceBlock extends Block implements EntityBlock {
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide && placer instanceof Player p && level.getBlockEntity(pos) instanceof NetDeviceBlockEntity be) {
-            be.setOwner(p);
+            if (be.owner() == null) { // gear restored from its item keeps its owner
+                be.setOwner(p);
+            }
             be.logEvent("%SYS-5-CONFIG_I: Device placed by " + p.getGameProfile().getName());
         }
     }
@@ -209,7 +211,7 @@ public class NetDeviceBlock extends Block implements EntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!level.isClientSide && !state.is(newState.getBlock())) {
             Lids.forget(level, pos);
-            Access.forget(level, pos);
+            Access.forget(level, "b" + pos.asLong());
             NetEngine.markDirty(level);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);

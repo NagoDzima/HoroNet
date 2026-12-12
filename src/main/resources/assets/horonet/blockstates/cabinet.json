@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,open=false": {
+      "model": "horonet:block/cabinet_body"
+    },
+    "facing=north,open=true": {
+      "model": "horonet:block/cabinet_body"
+    },
+    "facing=east,open=false": {
+      "model": "horonet:block/cabinet_body",
+      "y": 90
+    },
+    "facing=east,open=true": {
+      "model": "horonet:block/cabinet_body",
+      "y": 90
+    },
+    "facing=south,open=false": {
+      "model": "horonet:block/cabinet_body",
+      "y": 180
+    },
+    "facing=south,open=true": {
+      "model": "horonet:block/cabinet_body",
+      "y": 180
+    },
+    "facing=west,open=false": {
+      "model": "horonet:block/cabinet_body",
+      "y": 270
+    },
+    "facing=west,open=true": {
+      "model": "horonet:block/cabinet_body",
+      "y": 270
+    }
+  }
+}

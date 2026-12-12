@@ -12,15 +12,18 @@ import io.github.horonet.net.config.Text;
 import io.github.horonet.net.config.WifiConfig;
 import io.github.horonet.net.engine.DeviceIndex;
 import io.github.horonet.net.engine.NetEngine;
+import io.github.horonet.terminal.HoroRegistry;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -48,8 +51,10 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     /** Redstone output 0..15 (sensors / actuators / scenario). */
     protected int redstone;
     /** Client-only animation state of the front lid (see client/DoorRenderer): progress 0..1, -1 = not started. */
-    public float doorProgress = -1f;
-    public float doorClock;
+    public final DoorAnim door = new DoorAnim();
+    /** Set when the device sits in a server cabinet (never in the world itself); slot -1 = a normal block. */
+    @Nullable private BlockEntity cabinet;
+    private int slot = -1;
 
     @Nullable public HostConfig host;
     @Nullable public RouterConfig router;
@@ -80,11 +85,37 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         actuator = kind.isActuator() ? new ActuatorConfig() : null;
     }
 
+    // ------------------------------------------------------------------ cabinet slot
+
+    /**
+     * Turns this (never placed) block entity into the device in shelf {@code slot} of a cabinet. Its position is the
+     * cabinet's; identity is {@code b<pos>:<slot>}.
+     */
+    public void mount(BlockEntity cabinet, int slot) {
+        this.cabinet = cabinet;
+        this.slot = slot;
+    }
+
+    /** Shelf index in a cabinet, or -1 for a normal block. */
+    public int slot() {
+        return slot;
+    }
+
+    @Override
+    public void setChanged() {
+        if (cabinet != null) {
+            cabinet.setChanged();
+        } else {
+            super.setChanged();
+        }
+    }
+
     // ------------------------------------------------------------------ NetHost
 
     @Override
     public String netKey() {
-        return "b" + worldPosition.asLong();
+        String key = "b" + worldPosition.asLong();
+        return slot < 0 ? key : key + ":" + slot;
     }
 
     @Override
@@ -195,7 +226,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     public void setConsolePassword(String password) {
         consolePassword = Text.clean(password, Text.MAX_PASSWORD);
         if (level != null) {
-            Access.forget(level, worldPosition);
+            Access.forget(level, netKey());
         }
         setChanged();
     }
@@ -212,13 +243,13 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         if (owner == null) {
             return true;
         }
-        return isOwner(p) || (level != null && hasConsolePassword() && Access.unlocked(p.getUUID(), level, worldPosition));
+        return isOwner(p) || (level != null && hasConsolePassword() && Access.unlocked(p.getUUID(), level, netKey()));
     }
 
     /** Tries the console password; on success remembers the unlock for the session. */
     public boolean unlock(Player p, String password) {
         if (level != null && checkConsolePassword(password)) {
-            Access.unlock(p.getUUID(), level, worldPosition);
+            Access.unlock(p.getUUID(), level, netKey());
             return true;
         }
         return false;
@@ -257,7 +288,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && !level.isClientSide) {
+        if (level != null && !level.isClientSide && slot < 0) {
             DeviceIndex.add(level, worldPosition, kind);
             NetEngine.markDirty(level);
         }
@@ -267,7 +298,9 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     public void setRemoved() {
         super.setRemoved();
         if (level != null && !level.isClientSide) {
-            DeviceIndex.remove(level, worldPosition);
+            if (slot < 0) {
+                DeviceIndex.remove(level, worldPosition);
+            }
             NetEngine.markDirty(level);
         }
     }
@@ -341,6 +374,10 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.put("hn", writeData(registries));
+    }
+
+    private CompoundTag writeData(HolderLookup.Provider registries) {
         CompoundTag hn = new CompoundTag();
         hn.putInt("v", DATA_VERSION);
         hn.putLong("mac", mac);
@@ -356,16 +393,18 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         CompoundTag extra = new CompoundTag();
         saveExtra(extra, registries);
         hn.put("extra", extra);
-        tag.put("hn", hn);
+        return hn;
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        if (!tag.contains("hn", Tag.TAG_COMPOUND)) {
-            return; // older HoroNet data: start unconfigured
+        if (tag.contains("hn", Tag.TAG_COMPOUND)) { // else older HoroNet data: start unconfigured
+            readData(tag.getCompound("hn"), registries);
         }
-        CompoundTag hn = tag.getCompound("hn");
+    }
+
+    private void readData(CompoundTag hn, HolderLookup.Provider registries) {
         long m = hn.getLong("mac");
         if (m != 0) {
             mac = m & 0xFFFF_FFFF_FFFFL;
@@ -379,6 +418,53 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         loadConfig(hn.getCompound("cfg"));
         log.load(hn.getList("log", Tag.TAG_COMPOUND));
         loadExtra(hn.getCompound("extra"), registries);
+    }
+
+    // ------------------------------------------------------------------ data that travels with the item
+
+    /** Network gear keeps its identity and config in the item (breaking, cabinet removal). */
+    public static boolean portable(Kind kind) {
+        return kind == Kind.ROUTER || kind == Kind.SWITCH || kind == Kind.DHCP_SERVER || kind == Kind.DNS_SERVER;
+    }
+
+    /** Everything saved for this device, without the event log. */
+    public CompoundTag itemData(HolderLookup.Provider registries) {
+        CompoundTag hn = writeData(registries);
+        hn.remove("log");
+        return hn;
+    }
+
+    /** Takes the data of an item (MAC, hostname, config, password, owner). */
+    public void restore(CompoundTag hn, HolderLookup.Provider registries) {
+        readData(hn, registries);
+        configChanged();
+    }
+
+    /** Used by the loot tables (copy_components), cabinet removal and pick-block. */
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder components) {
+        super.collectImplicitComponents(components);
+        if (level != null && portable(kind)) {
+            components.set(HoroRegistry.DEVICE_DATA.get(), CustomData.of(itemData(level.registryAccess())));
+        }
+    }
+
+    /** Called by the block item on placement, before setPlacedBy. */
+    @Override
+    protected void applyImplicitComponents(BlockEntity.DataComponentInput input) {
+        super.applyImplicitComponents(input);
+        CustomData data = input.get(HoroRegistry.DEVICE_DATA.get());
+        if (data != null && level != null && portable(kind)) {
+            restore(data.copyTag(), level.registryAccess());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void removeComponentsFromTag(CompoundTag tag) {
+        if (portable(kind)) {
+            tag.remove("hn");
+        }
     }
 
     /** Subclass data (saved under "hn.extra"). */
@@ -398,6 +484,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         CompoundTag t = new CompoundTag();
         t.putString("kind", kind.id());
         t.putLong("pos", worldPosition.asLong());
+        t.putInt("slot", slot);
         t.putString("hostname", hostname());
         t.putString("mac", Mac.cisco(mac));
         t.putString("owner", ownerName);

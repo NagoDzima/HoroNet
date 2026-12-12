@@ -138,8 +138,68 @@ def sensor_base(sid, x0=4, x1=12, h=2):
     return Box((x0, 0, x0), (x1, h, x1), sid + "_base", faces={"up": "m_graphite", "down": "m_graphite"})
 
 
+# Server cabinet: shelves and patch panel (north frame, pixels). gen_assets.py writes these numbers to
+# net/cabinet/CabinetLayoutData.java (hit test, highlight and cord ends use them).
+CABINET = {
+    "PORT_X0": 2.5, "PORT_DX": 2.2,      # centre of device port n: X0 + DX * n
+    "SHELF_Y0": 13.0, "SHELF_DY": 3.0,   # centre height of shelf n (0 = top): Y0 - DY * n
+    "UPLINK_X0": 3.5, "UPLINK_DX": 3.0, "UPLINK_Y": 1.7,
+    "HIT_W": 1.1, "HIT_H": 1.3,          # half size of the clickable area of a port
+}
+CABINET_UNITS = ("router", "switch", "dhcp_server", "dns_server")
+CABLE_COLORS = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan",
+                "purple", "blue", "brown", "green", "red", "black")
+
+
+def cabinet():
+    wall = {"faces": {"west": "cabinet_side", "east": "cabinet_side", "up": "cabinet_top", "down": "cabinet_top",
+                      "north": "m_graphite", "south": "m_graphite"}}
+    body = [
+        Box((0, 0, 1), (1, 16, 16), "cabinet_inside", **wall),
+        Box((15, 0, 1), (16, 16, 16), "cabinet_inside", **wall),
+        Box((1, 0, 1), (15, 1, 16), "cabinet_inside", faces={"down": "cabinet_top", "north": "m_graphite",
+                                                             "south": "m_graphite"}, skip=("east", "west")),
+        Box((1, 15, 1), (15, 16, 16), "cabinet_inside", faces={"up": "cabinet_top", "north": "m_graphite",
+                                                               "south": "m_graphite"}, skip=("east", "west")),
+        Box((1, 1, 15), (15, 15, 16), "cabinet_inside", faces={"south": "cabinet_back"},
+            skip=("east", "west", "up", "down")),
+        *[Box((1, y, 1.5), (15, y + 0.5, 15), "m_metal", skip=("east", "west", "south"), name="shelf")
+          for y in (2.5, 5.5, 8.5, 11.5)],
+    ]
+    # hinge: east edge of the door (x = 16), middle of its thickness (z = 0.5); the door covers the whole front
+    door = Door([Box((0, 0, 0), (16, 16, 1), "m_graphite_dark", faces={"north": "cabinet_door", "south": "cabinet_door"},
+                     name="door"),
+                 Box((1, 7, -0.5), (2, 10, 0), "m_metal", skip=("south",), uv={f: [0, 0, 1, 3] for f in FACES},
+                     name="handle")], pivot=(16, 0.5))
+    return Model("cabinet", None, "HORIZONTAL", body, hit=[(0, 0, 0, 16, 16, 16)], door=door, ao=False,
+                 particle="cabinet_side")
+
+
+def cabinet_extras():
+    """(model name, boxes) of the pieces the cabinet renderer places: rack units (at the top shelf), the jack and
+    the uplink jacks (around x = 8, y = 8 on the back face)."""
+    out = []
+    for kind in CABINET_UNITS:
+        face = "cabinet_unit_" + kind
+        out.append(("cabinet_unit_" + kind, [
+            Box((2, 12, 2), (14, 14.4, 13), "m_graphite", faces={"north": face, "up": "m_vent"},
+                uv={"north": [0, 0, 12, 2.4]}),
+            Box((1, 12.4, 2), (2, 14, 2.5), "m_metal", skip=("east", "south")),
+            Box((14, 12.4, 2), (15, 14, 2.5), "m_metal", skip=("west", "south")),
+        ]))
+    jack = Box((7.1, 7.1, 15.9), (8.9, 8.9, 16.2), "m_graphite_dark", faces={"south": "cabinet_jack"},
+               skip=("north",), uv={"south": [0, 0, 8, 8]})
+    out.append(("cabinet_jack", [jack]))
+    for c in CABLE_COLORS:
+        out.append(("cabinet_uplink_" + c, [
+            jack,
+            Box((7.1, 6.2, 15.9), (8.9, 6.9, 16.15), "cable_" + c, skip=("north",)),
+        ]))
+    return out
+
+
 def build():
-    M = []
+    M = [cabinet()]
     # ---------------------------------------------------------------- network
     M.append(Model("access_point", "ACCESS_POINT", "HORIZONTAL", [
         Box((3, 0, 4), (13, 3, 11), "m_light", faces={"north": "access_point_front", "up": "access_point_top"}),

@@ -2,6 +2,9 @@ package io.github.horonet.net.engine;
 
 import io.github.horonet.net.CableBlock;
 import io.github.horonet.net.NetDeviceBlock;
+import io.github.horonet.net.cabinet.CabinetBlock;
+import io.github.horonet.net.cabinet.CabinetBlockEntity;
+import io.github.horonet.net.cabinet.CabinetLayout;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,19 +36,34 @@ final class CableScan {
     /** (dev key, message) lines to log. */
     final List<String[]> logs = new ArrayList<>();
 
-    private record End(Dev dev, Direction face) {
+    /** A device end of a segment: port is the device port it lands on, -1 for an unused face of a single-NIC host. */
+    private record End(Dev dev, int port, String id) {
+    }
+
+    private sealed interface Node {
     }
 
     /** One strand of one cable block. */
-    private record Node(BlockPos pos, DyeColor color) {
+    private record Strand(BlockPos pos, DyeColor color) implements Node {
+    }
+
+    /** A port on the back of a cabinet (see {@link CabinetLayout}); patch cords and uplinks join them. */
+    private record Jack(BlockPos pos, int port) implements Node {
+    }
+
+    /** One shelf of one cabinet. */
+    private record Shelf(BlockPos pos, int slot) {
     }
 
     static CableScan scan(ServerLevel level, Map<String, Dev> devs, int maxLen) {
         CableScan s = new CableScan();
         Map<BlockPos, Dev> byPos = new HashMap<>();
+        Map<Shelf, Dev> byShelf = new HashMap<>();
         for (Dev d : devs.values()) {
             if (d.blockPos != null) {
                 byPos.put(d.blockPos, d);
+            } else if (d.cabinetPos != null) {
+                byShelf.put(new Shelf(d.cabinetPos, d.slot), d);
             }
         }
         Map<String, List<Direction>> cabled = new HashMap<>();
@@ -76,39 +94,96 @@ final class CableScan {
         for (Dev d : byPos.values()) {
             for (Direction face : cabled.getOrDefault(d.key, List.of())) {
                 BlockPos at = d.blockPos.relative(face);
-                Node start = new Node(at, CableBlock.plug(level, at, face.getOpposite()));
+                Strand start = new Strand(at, CableBlock.plug(level, at, face.getOpposite()));
                 if (visited.contains(start) || visits > MAX_VISITS) {
                     continue;
                 }
-                visits += s.segment(level, start, byPos, visited, maxLen);
+                visits += s.segment(level, start, byPos, byShelf, visited, maxLen);
+            }
+        }
+        // a segment may consist of patch cords only (two shelf ports patched together)
+        for (Dev d : devs.values()) {
+            if (d.cabinetPos == null || !(level.getBlockEntity(d.cabinetPos) instanceof CabinetBlockEntity c)) {
+                continue;
+            }
+            for (int port = 0; port < d.kind.ports(); port++) {
+                Jack start = new Jack(d.cabinetPos, CabinetLayout.shelfPort(d.slot, port));
+                if (c.cord(start.port()) != null && !visited.contains(start) && visits <= MAX_VISITS) {
+                    visits += s.segment(level, start, byPos, byShelf, visited, maxLen);
+                }
             }
         }
         return s;
     }
 
-    @Nullable
-    private PortRef portOf(End e) {
-        if (e.dev.kind.ports() > 1) {
-            return new PortRef(e.dev.key, e.face.ordinal());
-        }
-        return e.face == nicFace.get(e.dev.key) ? new PortRef(e.dev.key, 0) : null;
+    private End faceEnd(Dev dev, Direction face) {
+        int port = dev.kind.ports() > 1 ? face.ordinal() : face == nicFace.get(dev.key) ? 0 : -1;
+        return new End(dev, port, dev.key + "/" + face.ordinal());
     }
 
-    private int segment(ServerLevel level, Node start, Map<BlockPos, Dev> byPos, Set<Node> visited, int maxLen) {
-        DyeColor color = start.color();
-        Set<BlockPos> seg = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+    /** Walks one segment from start; returns the number of nodes visited. */
+    private int segment(ServerLevel level, Node start, Map<BlockPos, Dev> byPos, Map<Shelf, Dev> byShelf,
+                        Set<Node> visited, int maxLen) {
+        Set<Node> seg = new HashSet<>();
+        ArrayDeque<Node> queue = new ArrayDeque<>();
         List<End> ends = new ArrayList<>();
         Set<String> endKeys = new HashSet<>();
         boolean unloaded = false;
         boolean tooLong = false;
-        seg.add(start.pos());
-        queue.add(start.pos());
+        int size = start instanceof Strand ? 1 : 0; // cable blocks + patch cords
+        seg.add(start);
+        queue.add(start);
         while (!queue.isEmpty()) {
-            BlockPos c = queue.poll();
-            int mask = CableBlock.strands(level, c).getOrDefault(color, 0);
+            Node node = queue.poll();
+            if (node instanceof Jack j) {
+                if (!level.isLoaded(j.pos()) || !(level.getBlockEntity(j.pos()) instanceof CabinetBlockEntity cab)) {
+                    continue;
+                }
+                CabinetBlockEntity.Cord cord = cab.cord(j.port());
+                if (cord != null) {
+                    BlockPos far = cord.peer(j.pos());
+                    if (!level.isLoaded(far)) {
+                        unloaded = true;
+                    } else if (cab.cordHolds(level, j.port())) {
+                        Jack other = new Jack(far, cord.port());
+                        if (seg.add(other)) {
+                            if (++size > maxLen) {
+                                tooLong = true;
+                            } else {
+                                queue.add(other);
+                            }
+                        }
+                    }
+                }
+                if (CabinetLayout.isUplink(j.port())) {
+                    DyeColor color = CabinetLayout.uplinkColor(j.port());
+                    BlockPos back = cab.cablePos();
+                    if (!level.isLoaded(back)) {
+                        unloaded = true;
+                    } else if (CableBlock.strands(level, back).containsKey(color)) {
+                        Strand strand = new Strand(back, color);
+                        if (seg.add(strand)) {
+                            if (++size > maxLen) {
+                                tooLong = true;
+                            } else {
+                                queue.add(strand);
+                            }
+                        }
+                    }
+                } else {
+                    Dev d = byShelf.get(new Shelf(j.pos(), CabinetLayout.slotOf(j.port())));
+                    int port = CabinetLayout.devicePort(j.port());
+                    if (d != null && endKeys.add(d.key + "/" + port)) {
+                        ends.add(new End(d, port, d.key + "/" + port));
+                    }
+                }
+                continue;
+            }
+            Strand c = (Strand) node;
+            DyeColor color = c.color();
+            int mask = CableBlock.strands(level, c.pos()).getOrDefault(color, 0);
             for (Direction dir : Direction.values()) {
-                BlockPos n = c.relative(dir);
+                BlockPos n = c.pos().relative(dir);
                 if (!level.isLoaded(n)) {
                     if ((mask & 1 << dir.ordinal()) != 0) {
                         unloaded = true;
@@ -116,42 +191,52 @@ final class CableScan {
                     continue;
                 }
                 BlockState ns = level.getBlockState(n);
+                Node next = null;
                 if (ns.getBlock() instanceof CableBlock) {
-                    if (!seg.contains(n) && CableBlock.strands(level, n).containsKey(color)) {
-                        seg.add(n);
-                        if (seg.size() > maxLen) {
-                            tooLong = true;
-                        } else {
-                            queue.add(n);
+                    if (CableBlock.strands(level, n).containsKey(color)) {
+                        next = new Strand(n, color);
+                    }
+                } else if (ns.getBlock() instanceof CabinetBlock) {
+                    // the cabinet's back face: the strand's uplink, a way on only when something is patched into it
+                    int uplink = CabinetLayout.uplinkPort(color);
+                    if (CabinetBlock.facing(ns) == dir && level.getBlockEntity(n) instanceof CabinetBlockEntity cab
+                            && cab.cord(uplink) != null) {
+                        next = new Jack(n, uplink);
+                    }
+                } else {
+                    Dev d = byPos.get(n);
+                    if (d != null && ns.getBlock() instanceof NetDeviceBlock nb && nb.isPort(ns, dir.getOpposite())
+                            && CableBlock.plug(level, c.pos(), dir) == color) {
+                        End end = faceEnd(d, dir.getOpposite());
+                        if (endKeys.add(end.id())) {
+                            ends.add(end);
                         }
                     }
-                    continue;
                 }
-                Dev d = byPos.get(n);
-                if (d != null && ns.getBlock() instanceof NetDeviceBlock nb && nb.isPort(ns, dir.getOpposite())
-                        && CableBlock.plug(level, c, dir) == color
-                        && endKeys.add(d.key + "/" + dir.getOpposite().ordinal())) {
-                    ends.add(new End(d, dir.getOpposite()));
+                if (next != null && seg.add(next)) {
+                    if (next instanceof Strand && ++size > maxLen) {
+                        tooLong = true;
+                    } else {
+                        queue.add(next);
+                    }
                 }
             }
         }
-        for (BlockPos p : seg) {
-            visited.add(new Node(p, color));
-        }
+        visited.addAll(seg);
         List<PortRef> ports = new ArrayList<>();
         for (End e : ends) {
-            PortRef p = portOf(e);
-            if (p != null) {
+            if (e.port >= 0) {
+                PortRef p = new PortRef(e.dev.key, e.port);
                 ports.add(p);
-                length.put(p, seg.size());
+                length.put(p, size);
             }
         }
         PortState bad = tooLong ? PortState.TOO_LONG : unloaded ? PortState.UNLOADED
                 : ends.size() >= 3 ? PortState.INVALID : null;
         if (bad == PortState.INVALID) {
             for (End e : ends) {
-                logs.add(new String[] {e.dev.key, "%LINK-3-CABLE: cable on " + e.dev.portName(
-                        e.dev.kind.ports() > 1 ? e.face.ordinal() : 0) + " has more than two ends - use a switch"});
+                logs.add(new String[] {e.dev.key, "%LINK-3-CABLE: cable on " + e.dev.portName(Math.max(0, e.port))
+                        + " has more than two ends - use a switch"});
             }
         } else if (bad == PortState.TOO_LONG) {
             for (End e : ends) {

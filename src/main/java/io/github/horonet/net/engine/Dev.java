@@ -18,7 +18,11 @@ final class Dev {
     final long mac;
     final NetHost host;
     final Vec3 pos;
+    /** Position of a device block in the world; null for tablets and cabinet shelves (see {@link #slot}). */
     @Nullable final BlockPos blockPos;
+    /** Position of the cabinet holding this device, or null. */
+    @Nullable final BlockPos cabinetPos;
+    final int slot;
     @Nullable final NetDeviceBlockEntity be;
     @Nullable final HostConfig hc;
     @Nullable final RouterConfig rc;
@@ -32,7 +36,9 @@ final class Dev {
         this.mac = host.mac();
         this.pos = host.netPosition();
         this.be = host.device();
-        this.blockPos = be != null ? be.getBlockPos() : null;
+        this.slot = be != null ? be.slot() : -1;
+        this.blockPos = be != null && slot < 0 ? be.getBlockPos() : null;
+        this.cabinetPos = slot >= 0 ? be.getBlockPos() : null;
         this.hc = host.hostConfig();
         this.rc = be != null ? be.router : null;
         this.sc = be != null ? be.sw : null;

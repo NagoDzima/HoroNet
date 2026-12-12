@@ -9,12 +9,16 @@ import io.github.horonet.net.Kind;
 import io.github.horonet.net.NetDeviceBlock;
 import io.github.horonet.net.NetDeviceBlockEntity;
 import io.github.horonet.net.TabletItem;
+import io.github.horonet.net.cabinet.CabinetBlock;
+import io.github.horonet.net.cabinet.CabinetBlockEntity;
 import io.github.horonet.net.device.ActuatorBlockEntity;
 import io.github.horonet.net.device.SensorBlockEntity;
 import io.github.horonet.net.device.StorageInterfaceBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
@@ -43,6 +47,13 @@ public final class HoroRegistry {
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, HoroNet.MODID);
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, HoroNet.MODID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, HoroNet.MODID);
+    public static final DeferredRegister.DataComponents COMPONENTS =
+            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, HoroNet.MODID);
+
+    /** Identity and config of a router / switch / server carried by its item (see NetDeviceBlockEntity). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> DEVICE_DATA =
+            COMPONENTS.registerComponentType("device", b -> b.persistent(CustomData.CODEC)
+                    .networkSynchronized(CustomData.STREAM_CODEC));
 
     private static BlockBehaviour.Properties machine() {
         return BlockBehaviour.Properties.of()
@@ -120,6 +131,9 @@ public final class HoroRegistry {
     public static final DeferredBlock<DirectionalDeviceBlock> ACTIVATOR = block("activator",
             () -> new DirectionalDeviceBlock(sensor(), Kind.ACTIVATOR, ActuatorBlockEntity::new));
 
+    // ---- server cabinet
+    public static final DeferredBlock<CabinetBlock> CABINET = block("cabinet", () -> new CabinetBlock(machine()));
+
     // ---- cable, tablet, guide
     public static final DeferredBlock<CableBlock> CABLE = BLOCKS.register("cable", () -> new CableBlock(cable()));
 
@@ -133,6 +147,10 @@ public final class HoroRegistry {
             new net.minecraft.world.item.Item.Properties().stacksTo(1));
 
     // ---- block entities
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CabinetBlockEntity>> CABINET_BE =
+            BLOCK_ENTITIES.register("cabinet",
+                    () -> BlockEntityType.Builder.of(CabinetBlockEntity::new, CABINET.get()).build(null));
     @SuppressWarnings("DataFlowIssue")
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CableBlockEntity>> CABLE_BE =
             BLOCK_ENTITIES.register("cable",
@@ -196,6 +214,7 @@ public final class HoroRegistry {
         ITEMS.addAlias(old, now);
         BLOCK_ENTITIES.addAlias(old, now);
         MENUS.addAlias(old, now);
+        COMPONENTS.register(modBus);
         BLOCKS.register(modBus);
         io.github.horonet.me.MeRegistry.register(modBus);
         ITEMS.register(modBus);

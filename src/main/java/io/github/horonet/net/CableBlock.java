@@ -1,6 +1,7 @@
 package io.github.horonet.net;
 
 import com.mojang.serialization.MapCodec;
+import io.github.horonet.net.cabinet.CabinetBlock;
 import io.github.horonet.net.engine.NetEngine;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -145,7 +146,8 @@ public class CableBlock extends Block implements EntityBlock {
             BlockPos n = pos.relative(dir);
             BlockState ns = level.getBlockState(n);
             boolean on = ns.getBlock() instanceof CableBlock ? strands(level, n).containsKey(color)
-                    : ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite());
+                    : ns.getBlock() instanceof CabinetBlock && CabinetBlock.facing(ns) == dir
+                    || ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite());
             state = state.setValue(e.getValue(), on);
         }
         return state;
@@ -286,6 +288,31 @@ public class CableBlock extends Block implements EntityBlock {
             }
         }
         return drops;
+    }
+
+    // ------------------------------------------------------------------ light
+
+    // The defaults ask getShape, which reads the block entity and neighbours; the light engine runs on its own
+    // thread, where that waits for the main thread (and deadlocks a world save).
+
+    @Override
+    protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+        return true;
+    }
+
+    @Override
+    protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+        return 0;
+    }
+
+    @Override
+    protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+        return Shapes.empty();
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return 1.0f;
     }
 
     // ------------------------------------------------------------------ shape

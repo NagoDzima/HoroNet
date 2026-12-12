@@ -37,10 +37,24 @@ public final class DeviceUi {
     /** Console password failures before a lockout, and its length (30 s). */
     public static final int MAX_FAILURES = 3;
     public static final long LOCKOUT_TICKS = 600;
-    /** "player|dimension|pos" -> {failures, locked until (game time)}. */
+    /** "player|dimension|netKey" -> {failures, locked until (game time)}. */
     private static final Map<String, long[]> FAILURES = new HashMap<>();
 
     private DeviceUi() {}
+
+    /** The device a client addresses: a device block (slot -1) or a cabinet shelf; null if not there / loaded. */
+    @javax.annotation.Nullable
+    private static NetDeviceBlockEntity at(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                                           int slot) {
+        if (!level.isLoaded(pos)) {
+            return null;
+        }
+        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
+        if (slot < 0) {
+            return be instanceof NetDeviceBlockEntity d ? d : null;
+        }
+        return be instanceof io.github.horonet.net.cabinet.CabinetBlockEntity c ? c.device(slot) : null;
+    }
 
     // ------------------------------------------------------------------ opening
 
@@ -60,13 +74,13 @@ public final class DeviceUi {
     /** Sends the device's data; open = open the screen, otherwise only refresh. */
     public static void sync(ServerPlayer player, NetDeviceBlockEntity be, boolean open) {
         PacketDistributor.sendToPlayer(player,
-                new DeviceSyncPayload(be.getBlockPos(), be.kind().ordinal(), open, be.toSync(player)));
+                new DeviceSyncPayload(be.getBlockPos(), be.slot(), be.kind().ordinal(), open, be.toSync(player)));
     }
 
     /** Opens (or refreshes) the player's tablet Desktop. */
     public static void syncTablet(ServerPlayer player, boolean open) {
         TabletHost tablet = TabletHost.of(player);
-        PacketDistributor.sendToPlayer(player, new DeviceSyncPayload(DeviceSyncPayload.TABLET_POS,
+        PacketDistributor.sendToPlayer(player, new DeviceSyncPayload(DeviceSyncPayload.TABLET_POS, -1,
                 Kind.TABLET.ordinal(), open, tablet.toSync()));
     }
 
@@ -132,8 +146,8 @@ public final class DeviceUi {
             syncTablet(player, false);
             return;
         }
-        if (!player.level().isLoaded(p.pos())
-                || !(player.level().getBlockEntity(p.pos()) instanceof NetDeviceBlockEntity be)) {
+        NetDeviceBlockEntity be = at(player.level(), p.pos(), p.slot());
+        if (be == null) {
             return;
         }
         double range = Config.SERVER.openRange.get();
@@ -149,7 +163,7 @@ public final class DeviceUi {
                 reply(player, p, "Password:", List.of("% Device is locked"));
                 return;
             }
-            String fk = player.getUUID() + "|" + player.level().dimension().location() + "|" + p.pos().asLong();
+            String fk = player.getUUID() + "|" + player.level().dimension().location() + "|" + be.netKey();
             long now = player.level().getGameTime();
             long[] f = FAILURES.get(fk);
             if (f != null && f[1] > now) {
@@ -194,7 +208,7 @@ public final class DeviceUi {
     }
 
     private static void reply(ServerPlayer player, DeviceCommandPayload p, String prompt, List<String> lines) {
-        PacketDistributor.sendToPlayer(player, new CliOutputPayload(p.pos(), p.tablet(), prompt, lines));
+        PacketDistributor.sendToPlayer(player, new CliOutputPayload(p.pos(), p.slot(), p.tablet(), prompt, lines));
     }
 
     @SubscribeEvent

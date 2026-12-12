@@ -50,6 +50,8 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     }
 
     private final BlockPos pos;
+    /** Cabinet shelf of the device, or -1 for a device block. */
+    private final int slot;
     private Kind kind;
     private CompoundTag data;
     private final Commander cmd;
@@ -76,10 +78,11 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     DeviceScreen(DeviceSyncPayload p) {
         super(Component.translatable("horonet.kind." + p.kindEnum().id()));
         this.pos = p.pos().immutable();
+        this.slot = p.slot();
         this.kind = p.kindEnum();
         this.data = p.data();
-        this.console = DeviceScreens.console(pos);
-        this.cmd = new Commander(pos, kind.isRouter() || kind.isSwitch(), this);
+        this.console = DeviceScreens.console(pos, slot);
+        this.cmd = new Commander(pos, slot, kind.isRouter() || kind.isSwitch(), this);
         this.page = new Ui.Page(this);
         buildTabs();
         if (!locked()) {
@@ -91,6 +94,10 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
 
     BlockPos pos() {
         return pos;
+    }
+
+    int slot() {
+        return slot;
     }
 
     Kind kind() {
@@ -144,6 +151,10 @@ public final class DeviceScreen extends Screen implements Commander.Listener {
     ItemStack blockIcon() {
         if (minecraft == null || minecraft.level == null) {
             return ItemStack.EMPTY;
+        }
+        if (slot >= 0) { // the block at pos is the cabinet: show the item of the device kind
+            return new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(io.github.horonet.HoroNet.MODID, kind.id())));
         }
         return new ItemStack(minecraft.level.getBlockState(pos).getBlock().asItem());
     }

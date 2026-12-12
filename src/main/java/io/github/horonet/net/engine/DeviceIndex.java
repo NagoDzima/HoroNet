@@ -4,7 +4,10 @@ import io.github.horonet.HoroNet;
 import io.github.horonet.net.Kind;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -20,7 +23,28 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 public final class DeviceIndex {
     private static final Map<ResourceKey<Level>, Map<BlockPos, Kind>> MAP = new HashMap<>();
 
+    /** Loaded server cabinets; their devices live on the shelves, not in {@link #MAP}. */
+    private static final Map<ResourceKey<Level>, Set<BlockPos>> CABINETS = new HashMap<>();
+
     private DeviceIndex() {}
+
+    public static void addCabinet(Level level, BlockPos pos) {
+        if (!level.isClientSide) {
+            CABINETS.computeIfAbsent(level.dimension(), k -> new LinkedHashSet<>()).add(pos.immutable());
+        }
+    }
+
+    public static void removeCabinet(Level level, BlockPos pos) {
+        Set<BlockPos> s = CABINETS.get(level.dimension());
+        if (!level.isClientSide && s != null) {
+            s.remove(pos);
+        }
+    }
+
+    public static List<BlockPos> cabinets(Level level) {
+        Set<BlockPos> s = CABINETS.get(level.dimension());
+        return s == null ? List.of() : List.copyOf(s);
+    }
 
     public static void add(Level level, BlockPos pos, Kind kind) {
         if (!level.isClientSide) {
@@ -45,11 +69,12 @@ public final class DeviceIndex {
 
     public static int count(Level level) {
         Map<BlockPos, Kind> m = MAP.get(level.dimension());
-        return m == null ? 0 : m.size();
+        return (m == null ? 0 : m.size()) + cabinets(level).size();
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         MAP.clear();
+        CABINETS.clear();
     }
 }

@@ -873,7 +873,7 @@ def materials():
     c = Canvas(fill=hexc("ece6d0"))
     for y in range(16):
         for x in range(16):
-            if x % 3 == 0 or y % 3 == 0:
+            if x % 5 == 0 or y % 5 == 0:
                 c.px(x, y, hexc("d2cab0"))
     for (x, y) in ((1, 1), (4, 4), (7, 1), (10, 7)):
         c.px(x, y, W)
@@ -1394,8 +1394,81 @@ def prune():
                 os.remove(p)
 
 
+def cabinet_parts():
+    """Server cabinet: shell, patch panel, mesh door, jack and the rack units of the four device kinds."""
+    c = Canvas()
+    noise(c, GR, 0.05, seed=171)
+    c.rect(0, 0, 15, 0, GR_HL)
+    c.rect(0, 15, 15, 15, GR_D)
+    c.rect(0, 1, 0, 14, GR_L)
+    c.rect(15, 1, 15, 14, GR_D)
+    for y in range(3, 13, 2):
+        c.rect(4, y, 11, y, GR_D)
+    save(c, "cabinet_side")
+    c = Canvas()
+    noise(c, GR, 0.05, seed=172)
+    c.rect(0, 0, 15, 0, GR_HL)
+    c.rect(0, 15, 15, 15, GR_D)
+    for x, y in ((1, 1), (14, 1), (1, 14), (14, 14)):
+        c.px(x, y, G)
+    save(c, "cabinet_top")
+    c = Canvas()
+    noise(c, GR_D, 0.06, seed=173)
+    save(c, "cabinet_inside")
+    # patch panel: a separator under every shelf row, a screw at each end of a row
+    c = Canvas()
+    noise(c, GR, 0.04, seed=174)
+    for y in (4, 7, 10, 13):
+        c.rect(1, y, 14, y, GR_D)
+        c.rect(1, y + 1, 14, y + 1, GR_L)
+    for y in (2, 5, 8, 11):
+        c.px(0, y, G)
+        c.px(15, y, G)
+    save(c, "cabinet_back")
+    # mesh door: frame plus a perforated sheet you can see through
+    c = Canvas(fill=CLEAR)
+    for y in range(16):
+        for x in range(16):
+            if x % 5 == 0 or y % 5 == 0:
+                c.px(x, y, GR_D)
+    c.rect(0, 0, 15, 0, GR_HL)
+    c.rect(0, 1, 0, 15, GR_L)
+    c.rect(15, 1, 15, 15, GR_D)
+    c.rect(1, 15, 15, 15, GR_D)
+    c.rect(1, 1, 1, 14, GR)
+    save(c, "cabinet_door")
+    # the jack, in the top left 8x8
+    c = Canvas(fill=CLEAR)
+    c.rect(0, 0, 7, 7, MET)
+    c.rect(1, 1, 6, 6, K)
+    c.rect(2, 5, 5, 6, D)
+    for x in (2, 4):
+        c.px(x, 1, G2)
+        c.px(x, 2, G)
+    save(c, "cabinet_jack")
+    # rack units: the face is u 0..12, v 0..2.4 (rows 0..2)
+    for n, (name, accent) in enumerate((("router", G), ("switch", hexc("4fb3a9")), ("dhcp_server", hexc("f2a83a")),
+                                        ("dns_server", BLUE))):
+        frames = 4
+        c = Canvas(frames, fill=GR_D)
+        rnd = random.Random(180 + n)
+        for f in range(frames):
+            c.at(f)
+            c.rect(0, 0, 15, 0, GR_L)
+            c.rect(0, 1, 2, 1, accent)
+            c.rect(0, 2, 15, 2, GR_D)
+            for x in range(4, 11):
+                if name == "router" or name == "switch":
+                    c.px(x, 1, K if x % 2 else (GREEN if rnd.random() > 0.3 else GREEN_D))
+                else:
+                    c.px(x, 1, GR if x % 2 else K)
+            c.px(11, 1, GREEN if rnd.random() > 0.2 else GREEN_D)
+        save(c, "cabinet_unit_" + name, frametime=5)
+
+
 def models_all():
     materials()
+    cabinet_parts()
     access_point_parts()
     router_parts()
     switch_parts()

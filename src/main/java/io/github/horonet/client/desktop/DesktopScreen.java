@@ -108,7 +108,7 @@ public class DesktopScreen extends Screen {
 
     private void send(String line, @Nullable Consumer<CliOutputPayload> handler) {
         pending.addLast(handler == null ? p -> toConsole(p) : handler);
-        PacketDistributor.sendToServer(new DeviceCommandPayload(tablet ? DeviceSyncPayloadPos.TABLET : pos, tablet, line));
+        PacketDistributor.sendToServer(new DeviceCommandPayload(tablet ? DeviceSyncPayloadPos.TABLET : pos, -1, tablet, line));
     }
 
     /** Holder for the tablet position constant (kept here so the payload class stays untouched). */

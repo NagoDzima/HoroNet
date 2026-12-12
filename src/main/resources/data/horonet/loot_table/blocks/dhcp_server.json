@@ -11,7 +11,16 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "horonet:dhcp_server"
+          "name": "horonet:dhcp_server",
+          "functions": [
+            {
+              "function": "minecraft:copy_components",
+              "source": "block_entity",
+              "include": [
+                "horonet:device"
+              ]
+            }
+          ]
         }
       ],
       "rolls": 1.0

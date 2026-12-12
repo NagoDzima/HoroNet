@@ -47,6 +47,7 @@ final class Commander {
     private static final int MAX_NAV = 6;
 
     private final BlockPos pos;
+    private final int slot;
     private final boolean ios;
     private final Listener listener;
     private final Deque<Job> jobs = new ArrayDeque<>();
@@ -63,8 +64,9 @@ final class Commander {
     private int wait;
     private int cooldown;
 
-    Commander(BlockPos pos, boolean ios, Listener listener) {
+    Commander(BlockPos pos, int slot, boolean ios, Listener listener) {
         this.pos = pos;
+        this.slot = slot;
         this.ios = ios;
         this.listener = listener;
     }
@@ -188,7 +190,7 @@ final class Commander {
         wait = 0;
         cooldown = GAP;
         listener.sent(prompt, line, gui);
-        PacketDistributor.sendToServer(new DeviceCommandPayload(pos, false, line));
+        PacketDistributor.sendToServer(new DeviceCommandPayload(pos, slot, false, line));
     }
 
     /** A reply for this device arrived. */

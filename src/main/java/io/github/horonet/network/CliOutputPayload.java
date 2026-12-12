@@ -14,7 +14,7 @@ import net.minecraft.resources.ResourceLocation;
  * Server -> client: output of a command line and the prompt to show next (e.g. "R1(config-if)#").
  * Sizes are capped in the constructor so encoding never fails: {@link #MAX_LINES} lines of {@link #MAX_WIDTH}.
  */
-public record CliOutputPayload(BlockPos pos, boolean tablet, String prompt, List<String> lines)
+public record CliOutputPayload(BlockPos pos, int slot, boolean tablet, String prompt, List<String> lines)
         implements CustomPacketPayload {
     public static final int MAX_LINES = 512;
     public static final int MAX_WIDTH = 256;
@@ -23,6 +23,7 @@ public record CliOutputPayload(BlockPos pos, boolean tablet, String prompt, List
             new Type<>(ResourceLocation.fromNamespaceAndPath(HoroNet.MODID, "cli_output"));
     public static final StreamCodec<FriendlyByteBuf, CliOutputPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, CliOutputPayload::pos,
+            ByteBufCodecs.VAR_INT, CliOutputPayload::slot,
             ByteBufCodecs.BOOL, CliOutputPayload::tablet,
             ByteBufCodecs.stringUtf8(MAX_PROMPT), CliOutputPayload::prompt,
             ByteBufCodecs.stringUtf8(MAX_WIDTH).apply(ByteBufCodecs.list(MAX_LINES)), CliOutputPayload::lines,

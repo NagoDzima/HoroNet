@@ -9,6 +9,8 @@ import io.github.horonet.net.NetDeviceBlockEntity;
 import io.github.horonet.net.NetHost;
 import io.github.horonet.net.Proto;
 import io.github.horonet.net.TabletHost;
+import io.github.horonet.net.cabinet.CabinetBlockEntity;
+import io.github.horonet.net.cabinet.CabinetLayout;
 import io.github.horonet.net.config.DnsConfig;
 import io.github.horonet.net.config.Iface;
 import io.github.horonet.net.config.RouterConfig;
@@ -166,6 +168,18 @@ public final class NetEngine {
             if (be instanceof NetDeviceBlockEntity d && !d.isRemoved()) {
                 Dev dev = new Dev(d);
                 devs.put(dev.key, dev);
+            }
+        }
+        for (BlockPos pos : DeviceIndex.cabinets(level)) {
+            if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof CabinetBlockEntity c) || c.isRemoved()) {
+                continue;
+            }
+            for (int slot = 0; slot < CabinetLayout.SLOTS; slot++) {
+                NetDeviceBlockEntity d = c.device(slot);
+                if (d != null && devs.size() < max) {
+                    Dev dev = new Dev(d);
+                    devs.put(dev.key, dev);
+                }
             }
         }
         for (ServerPlayer p : new ArrayList<>(level.players())) {
@@ -649,7 +663,7 @@ public final class NetEngine {
             if (d.kind.ports() == 1) {
                 pt.putString("face", !d.wireless() && phys.nicFace.containsKey(d.key) ? phys.nicFace.get(d.key).getName() : "");
             } else {
-                pt.putString("face", net.minecraft.core.Direction.values()[p].getName());
+                pt.putString("face", d.slot >= 0 ? "" : net.minecraft.core.Direction.values()[p].getName());
             }
             ports.add(pt);
         }

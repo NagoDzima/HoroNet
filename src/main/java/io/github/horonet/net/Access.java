@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -22,25 +21,25 @@ public final class Access {
 
     private Access() {}
 
-    private static String key(Level level, BlockPos pos) {
-        return level.dimension().location() + "@" + pos.asLong();
+    private static String key(Level level, String netKey) {
+        return level.dimension().location() + "@" + netKey;
     }
 
-    public static boolean unlocked(UUID player, Level level, BlockPos pos) {
+    public static boolean unlocked(UUID player, Level level, String netKey) {
         Set<String> s = UNLOCKED.get(player);
-        return s != null && s.contains(key(level, pos));
+        return s != null && s.contains(key(level, netKey));
     }
 
-    public static void unlock(UUID player, Level level, BlockPos pos) {
+    public static void unlock(UUID player, Level level, String netKey) {
         Set<String> s = UNLOCKED.computeIfAbsent(player, k -> new HashSet<>());
         if (s.size() < 1024) {
-            s.add(key(level, pos));
+            s.add(key(level, netKey));
         }
     }
 
-    /** Forgets every unlock of this device (password changed or block removed). */
-    public static void forget(Level level, BlockPos pos) {
-        String k = key(level, pos);
+    /** Forgets every unlock of this device (password changed, block or cabinet shelf emptied). */
+    public static void forget(Level level, String netKey) {
+        String k = key(level, netKey);
         for (Set<String> s : UNLOCKED.values()) {
             s.remove(k);
         }

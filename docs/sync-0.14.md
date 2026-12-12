@@ -107,3 +107,14 @@ Saved and sent as the update tag:
 - `strands`: compound, colour name -> byte side mask (bit = `Direction.ordinal()`).
 - `plugs`: compound, side name -> colour name (the strand plugged into the device on that side).
 A cable without this data (pre-0.17) is one strand built from the block state (`color` + six side flags).
+
+## Server cabinet (0.17, `horonet:cabinet`)
+- `DeviceSyncPayload`, `DeviceCommandPayload`, `CliOutputPayload` carry `slot` after `pos` (-1 = the block itself).
+  `DeviceClosePayload` stays position-only (one door per cabinet). Sync data of a shelf device adds `slot` int and
+  reports port `face` as "".
+- Update tag: `view` compound {`s0`..`s3` = device kind id}, `cords` list {`x`,`y`,`z` int offset to the partner,
+  `port` int, `to` int, `id` long}. Port ids: shelf `slot * 8 + port`, uplink `32 + DyeColor id`. No configs or
+  passwords are in the tag.
+- Saved NBT: `owner`, `ownerName`, `shelves`, `cords`.
+- Item component `horonet:device` (router, switch, DHCP, DNS items): the device's `hn` data without the log,
+  passwords included. Item components are synced to clients.

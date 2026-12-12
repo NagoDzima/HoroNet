@@ -14,12 +14,13 @@ import net.minecraft.resources.ResourceLocation;
  * device's screen (right-click); otherwise only refresh a screen that is already open for this device.
  * The tablet uses {@link #TABLET_POS} with kind TABLET.
  */
-public record DeviceSyncPayload(BlockPos pos, int kind, boolean open, CompoundTag data) implements CustomPacketPayload {
+public record DeviceSyncPayload(BlockPos pos, int slot, int kind, boolean open, CompoundTag data) implements CustomPacketPayload {
     public static final BlockPos TABLET_POS = BlockPos.ZERO;
     public static final Type<DeviceSyncPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(HoroNet.MODID, "device_sync"));
     public static final StreamCodec<FriendlyByteBuf, DeviceSyncPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, DeviceSyncPayload::pos,
+            ByteBufCodecs.VAR_INT, DeviceSyncPayload::slot,
             ByteBufCodecs.VAR_INT, DeviceSyncPayload::kind,
             ByteBufCodecs.BOOL, DeviceSyncPayload::open,
             ByteBufCodecs.COMPOUND_TAG, DeviceSyncPayload::data,

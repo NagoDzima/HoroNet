@@ -211,7 +211,43 @@ def doors_sheet():
     print(out)
 
 
+def cabinet_sheet():
+    """The filled cabinet as the game draws it: front closed / open, back without and with jacks."""
+    m = next(x for x in models16.build() if x.block == "cabinet")
+    lay = models16.CABINET
+    contents = []                                      # (model, offset)
+    for slot, kind in enumerate(models16.CABINET_UNITS):
+        contents.append(("cabinet_unit_" + kind, (0, -lay["SHELF_DY"] * slot)))
+        for port in range(6 if kind in ("router", "switch") else 1):
+            contents.append(("cabinet_jack", (lay["PORT_X0"] + lay["PORT_DX"] * port - 8,
+                                              lay["SHELF_Y0"] - lay["SHELF_DY"] * slot - 8)))
+    for i, colour in enumerate(("red", "lime", "light_blue", "yellow")):
+        contents.append(("cabinet_uplink_" + colour, (lay["UPLINK_X0"] + lay["UPLINK_DX"] * i - 8,
+                                                      lay["UPLINK_Y"] - 8)))
+
+    def scene(door_deg, turn):
+        back = (lambda q: (16 - q[0], q[1], 16 - q[2])) if turn else (lambda q: q)
+        out = polys(load("cabinet_body"), back)
+        hinge = swing(m.door.pivot, m.door.sign, door_deg)
+        out += polys(load("cabinet_door"), lambda q: back(hinge(q)))
+        for name, (dx, dy) in contents:
+            out += polys(load(name), lambda q, dx=dx, dy=dy: back((q[0] + dx, q[1] + dy, q[2])))
+        return out
+
+    views = (("front, door closed", scene(0, False)), ("front, door open", scene(95, False)),
+             ("back (patch panel)", scene(0, True)))
+    sheet = Image.new("RGBA", (len(views) * TILE, TILE), (30, 32, 36, 255))
+    for i, (label, ps) in enumerate(views):
+        sheet.paste(render("cabinet", [], ps, label, 10.0), (i * TILE, 0))
+    out = os.path.join(ROOT, "branding", "models", "preview_cabinet.png")
+    sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST).save(out)
+    print(out, "door clipping:", clip_check(m))
+
+
 def main(only):
+    if only == ["cabinet"]:
+        cabinet_sheet()
+        return
     if only == ["doors"]:
         doors_sheet()
         return

@@ -87,6 +87,8 @@ public class ManualScreen extends Screen {
                 new String[] {"p1", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "p2"}));
         chapters.add(new Chapter("cables", new ItemStack(HoroRegistry.CABLE.get()), 0xFF707070,
                 new String[] {"p1", "p2", "p6", "p7", "p8", "p3", "p5", "p4", "recipe:cable"}));
+        chapters.add(new Chapter("cabinet", new ItemStack(HoroRegistry.CABINET.get()), 0xFF455A64,
+                new String[] {"p1", "s1", "s2", "s3", "p2", "p3", "recipe:cabinet"}));
         chapters.add(new Chapter("switch", new ItemStack(HoroRegistry.SWITCH.get()), 0xFF2A8A8A,
                 new String[] {"p1", "p2", "p3", "p4", "recipe:switch"}));
         chapters.add(new Chapter("router", new ItemStack(HoroRegistry.ROUTER.get()), GOLD,
