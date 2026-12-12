@@ -67,9 +67,8 @@ def blockstate(name, obj):
 FACING = {"north": {}, "east": {"y": 90}, "south": {"y": 180}, "west": {"y": 270},
           "up": {"x": 270}, "down": {"x": 90}}
 HORIZONTAL = {"north": {}, "east": {"y": 90}, "south": {"y": 180}, "west": {"y": 270}}
-ATTACH = {"up": {}, "down": {"x": 180}, "north": {"x": 90}, "east": {"x": 90, "y": 90},
-          "south": {"x": 90, "y": 180}, "west": {"x": 90, "y": 270}}
-MOUNT_ROT = {"HORIZONTAL": HORIZONTAL, "FACING": FACING, "ATTACH": ATTACH, "NONE": {"": {}}}
+# ATTACH / FACE (floor, wall, ceiling): models16.orientations()
+MOUNT_ROT = {"HORIZONTAL": HORIZONTAL, "FACING": FACING, "NONE": {"": {}}}
 
 
 def r4(v):
@@ -130,8 +129,17 @@ def item_display(m):
 
 
 def blockstate_for(m):
-    rots = MOUNT_ROT[m.mount]
     v = {}
+    if m.mount in ("ATTACH", "FACE"):
+        for key, suffix, x, y, _ in models16.orientations(m):
+            r = {"model": f"{NS}:block/{m.block}{suffix}"}
+            if x:
+                r["x"] = x
+            if y:
+                r["y"] = y
+            v[key] = r
+        return {"variants": v}
+    rots = MOUNT_ROT[m.mount]
     # animated pieces (door, arm) are drawn by a block entity renderer, so the chunk model is the static body
     static = m.block + "_body" if m.moving() else m.block
     for d, r in rots.items():
@@ -154,10 +162,16 @@ def java_data(models):
         if m.kind:
             seen.setdefault(m.kind, m)
     lines = []
+    def array(hit):
+        boxes = ", ".join("{" + ", ".join(str(float(v)) for v in h) + "}" for h in hit)
+        return f"new double[][] {{{boxes}}}"
+
     for kind, m in seen.items():
-        boxes = ", ".join("{" + ", ".join(str(float(v)) for v in h) + "}" for h in m.hit)
+        args = array(m.hit)
+        if m.wall or m.ceiling:
+            args += "".join(", " + (array(own[1]) if own else "null") for own in (m.wall, m.ceiling))
         lines.append(f"            Map.entry(Kind.{kind}, new DeviceLook(DeviceLook.Mount.{m.mount}, "
-                     f"{'true' if m.lid else 'false'}, new double[][] {{{boxes}}}))")
+                     f"{'true' if m.lid else 'false'}, {args}))")
     body = ",\n".join(lines)
     src = f"""package io.github.horonet.net;
 

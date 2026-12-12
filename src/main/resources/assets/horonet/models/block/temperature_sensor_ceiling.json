@@ -1,0 +1,260 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "m_graphite": "horonet:block/m_graphite",
+    "m_led_red": "horonet:block/m_led_red",
+    "m_metal": "horonet:block/m_metal",
+    "m_white": "horonet:block/m_white",
+    "temperature_sensor_base": "horonet:block/temperature_sensor_base",
+    "temperature_sensor_tube": "horonet:block/temperature_sensor_tube",
+    "particle": "horonet:block/temperature_sensor_base"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        3,
+        6
+      ],
+      "to": [
+        11,
+        5,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5,
+            14,
+            11,
+            16
+          ],
+          "texture": "#temperature_sensor_base"
+        },
+        "south": {
+          "uv": [
+            5,
+            14,
+            11,
+            16
+          ],
+          "texture": "#temperature_sensor_base"
+        },
+        "east": {
+          "uv": [
+            6,
+            14,
+            10,
+            16
+          ],
+          "texture": "#temperature_sensor_base"
+        },
+        "west": {
+          "uv": [
+            6,
+            14,
+            10,
+            16
+          ],
+          "texture": "#temperature_sensor_base"
+        },
+        "up": {
+          "uv": [
+            5,
+            6,
+            11,
+            10
+          ],
+          "texture": "#m_graphite"
+        },
+        "down": {
+          "uv": [
+            5,
+            6,
+            11,
+            10
+          ],
+          "texture": "#m_graphite"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        5,
+        6
+      ],
+      "to": [
+        10,
+        7,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            12,
+            10,
+            14
+          ],
+          "texture": "#m_led_red"
+        },
+        "south": {
+          "uv": [
+            6,
+            12,
+            10,
+            14
+          ],
+          "texture": "#m_led_red"
+        },
+        "east": {
+          "uv": [
+            6,
+            12,
+            10,
+            14
+          ],
+          "texture": "#m_led_red"
+        },
+        "west": {
+          "uv": [
+            6,
+            12,
+            10,
+            14
+          ],
+          "texture": "#m_led_red"
+        },
+        "up": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "texture": "#m_led_red"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        7,
+        7
+      ],
+      "to": [
+        9,
+        15,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            4,
+            9,
+            12
+          ],
+          "texture": "#temperature_sensor_tube"
+        },
+        "south": {
+          "uv": [
+            7,
+            4,
+            9,
+            12
+          ],
+          "texture": "#temperature_sensor_tube"
+        },
+        "east": {
+          "uv": [
+            7,
+            4,
+            9,
+            12
+          ],
+          "texture": "#temperature_sensor_tube"
+        },
+        "west": {
+          "uv": [
+            7,
+            4,
+            9,
+            12
+          ],
+          "texture": "#temperature_sensor_tube"
+        },
+        "up": {
+          "uv": [
+            7,
+            7,
+            9,
+            9
+          ],
+          "texture": "#m_white"
+        }
+      }
+    },
+    {
+      "from": [
+        7.5,
+        15,
+        7.5
+      ],
+      "to": [
+        8.5,
+        16,
+        8.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.5,
+            0,
+            8.5,
+            1
+          ],
+          "texture": "#m_metal"
+        },
+        "south": {
+          "uv": [
+            7.5,
+            0,
+            8.5,
+            1
+          ],
+          "texture": "#m_metal"
+        },
+        "east": {
+          "uv": [
+            7.5,
+            0,
+            8.5,
+            1
+          ],
+          "texture": "#m_metal"
+        },
+        "west": {
+          "uv": [
+            7.5,
+            0,
+            8.5,
+            1
+          ],
+          "texture": "#m_metal"
+        },
+        "up": {
+          "uv": [
+            7.5,
+            7.5,
+            8.5,
+            8.5
+          ],
+          "texture": "#m_metal"
+        }
+      }
+    }
+  ]
+}

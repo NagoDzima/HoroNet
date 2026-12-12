@@ -8,22 +8,18 @@
       "x": 180
     },
     "facing=north": {
-      "model": "horonet:block/repeater",
-      "x": 90
+      "model": "horonet:block/repeater_wall"
     },
     "facing=east": {
-      "model": "horonet:block/repeater",
-      "x": 90,
+      "model": "horonet:block/repeater_wall",
       "y": 90
     },
     "facing=south": {
-      "model": "horonet:block/repeater",
-      "x": 90,
+      "model": "horonet:block/repeater_wall",
       "y": 180
     },
     "facing=west": {
-      "model": "horonet:block/repeater",
-      "x": 90,
+      "model": "horonet:block/repeater_wall",
       "y": 270
     }
   }

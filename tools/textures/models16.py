@@ -2,7 +2,12 @@
 Blockbench files) and preview_models.py (contact sheet).
 
 Coordinates are model pixels (0..16). HORIZONTAL / FACING models face north (front at z = 0, seen as the texture is
-drawn), ATTACH models stand on the floor (pointing up). Faces use vanilla auto-UV unless a box gives an explicit uv.
+drawn), ATTACH and FACE models stand on the floor (pointing up). Faces use vanilla auto-UV unless a box gives an
+explicit uv.
+
+FACE (flat network gear) and ATTACH (sensors, repeater) blocks sit on floors, walls and ceilings. The blockstate
+rotates the floor model (see orientations()); a block whose plain rotation looks wrong there gets its own "wall" /
+"ceiling" model, drawn facing north (on a wall the support is behind it, at z = 16) and only turned around Y.
 """
 
 FACES = ("north", "south", "east", "west", "up", "down")
@@ -62,8 +67,10 @@ class Part:
 
 
 class Model:
-    def __init__(self, block, kind, mount, boxes, hit, door=None, alt=None, ao=True, particle=None, parts=None):
-        """door: Door (lid); parts: [Part] moving parts; alt: {suffix: {old texture: new texture}} extra variants.
+    def __init__(self, block, kind, mount, boxes, hit, door=None, alt=None, ao=True, particle=None, parts=None,
+                 wall=None, ceiling=None):
+        """wall / ceiling: (boxes, hit) replacing the rotated floor model there (FACE / ATTACH only).
+        door: Door (lid); parts: [Part] moving parts; alt: {suffix: {old texture: new texture}} extra variants.
 
         Model files per block: <block> = body + closed door + parts at rest (items, GUI, preview, Blockbench),
         and when something moves also <block>_body (static chunk model: the blockstate uses it for every state),
@@ -71,6 +78,7 @@ class Model:
         self.block, self.kind, self.mount = block, kind, mount
         self.boxes, self.hit, self.door, self.alt = boxes, hit, door, alt or {}
         self.parts = parts or []
+        self.wall, self.ceiling = wall, ceiling
         self.ao = ao
         self.particle = particle
 
@@ -97,6 +105,9 @@ class Model:
             out.append((self.block + "_body", self.boxes))
             for suffix, bx in self.moving():
                 out.append((f"{self.block}_{suffix}", bx))
+        for suffix, own in (("_wall", self.wall), ("_ceiling", self.ceiling)):
+            if own:
+                out.append((self.block + suffix, own[0]))
         for suffix, remap in self.alt.items():
             bx = []
             for b in self.boxes:
@@ -105,6 +116,50 @@ class Model:
                 bx.append(nb)
             out.append((self.block + suffix, bx))
         return out
+
+
+HORIZONTAL_Y = {"north": 0, "east": 90, "south": 180, "west": 270}
+
+
+def orientations(m):
+    """(blockstate key, model suffix, x, y, hit boxes) of every placed state of a FACE / ATTACH model.
+    net/DeviceLook.java applies the same table to the hit boxes: change both together."""
+    def one(key, face, d):
+        yaw = HORIZONTAL_Y.get(d, 0)
+        own = {"wall": m.wall, "ceiling": m.ceiling}.get(face)
+        if own:
+            return key, "_" + face, 0, yaw, own[1]
+        x = {"floor": 0, "wall": 90, "ceiling": 180}[face]
+        if m.mount == "FACE" and face == "ceiling":
+            yaw = (yaw + 180) % 360  # x 180 also turns the front around: turn it back to the player
+        return key, "", x, yaw, m.hit
+
+    if m.mount == "FACE":
+        return [one(f"face={face},facing={d}", face, d)
+                for face in ("floor", "wall", "ceiling") for d in HORIZONTAL_Y]
+    faces = {"up": "floor", "down": "ceiling"}
+    return [one(f"facing={d}", faces.get(d, "wall"), d) for d in ("up", "down", *HORIZONTAL_Y)]
+
+
+def moved(boxes, dx=0, dy=0, dz=0, straighten=()):
+    """Translated copies that keep their texture mapping. straighten: names of boxes that lose their tilt."""
+    out = []
+    for b in boxes:
+        d = (dx, dy, dz)
+        rot = None if b.rot is None or b.name in straighten else (
+            b.rot[0], b.rot[1], tuple(b.rot[2][i] + d[i] for i in range(3)))
+        out.append(Box([b.f[i] + d[i] for i in range(3)], [b.t[i] + d[i] for i in range(3)], b.tex, b.faces, b.skip,
+                       rot, {fc: uv for fc, (_, uv) in b.face_list().items()}, b.name))
+    return out
+
+
+def brackets(y, z0, drop=4):
+    """Two shelf brackets under a device hung on a wall: its underside is at height y, its front at z0."""
+    out = []
+    for x in (3, 12):
+        out.append(Box((x, y - 1, z0 + 2), (x + 1, y, 16), "m_metal", name="bracket"))
+        out.append(Box((x, y - drop, 15), (x + 1, y - 1, 16), "m_metal", skip=("up",), name="bracket_plate"))
+    return out
 
 
 def feet(xs, zs, h=1, tex="m_rubber", w=1):
@@ -201,39 +256,51 @@ def cabinet_extras():
 def build():
     M = [cabinet()]
     # ---------------------------------------------------------------- network
-    M.append(Model("access_point", "ACCESS_POINT", "HORIZONTAL", [
+    ap = [
         Box((3, 0, 4), (13, 3, 11), "m_light", faces={"north": "access_point_front", "up": "access_point_top"}),
         Box((10.5, 3, 9), (12.5, 4, 11), "m_graphite", skip=("down",)),
         Box((7, 3, 9), (9, 4, 11), "m_graphite", skip=("down",)),
         Box((3.5, 3, 9), (5.5, 4, 11), "m_graphite", skip=("down",)),
         Box((11, 4, 9.5), (12, 12, 10.5), "m_rubber", rot=("z", -22.5, (11.5, 4, 10))),
-        Box((7.5, 4, 9.5), (8.5, 12, 10.5), "m_rubber", rot=("x", 22.5, (8, 4, 10))),
+        Box((7.5, 4, 9.5), (8.5, 12, 10.5), "m_rubber", rot=("x", 22.5, (8, 4, 10)), name="mid_antenna"),
         Box((4, 4, 9.5), (5, 12, 10.5), "m_rubber", rot=("z", 22.5, (4.5, 4, 10))),
-    ], hit=[(3, 0, 4, 13, 3, 11), (3, 3, 9, 13, 10, 13)]))
+    ]
+    # on a wall: hung with its back to the wall, antennas up (the middle one straight, not leaning into the wall)
+    M.append(Model("access_point", "ACCESS_POINT", "FACE", ap,
+                   hit=[(3, 0, 4, 13, 3, 11), (3, 3, 9, 13, 10, 13)],
+                   wall=(moved(ap, dy=4, dz=5, straighten=("mid_antenna",)),
+                         [(3, 4, 9, 13, 7, 16), (3, 7, 13, 13, 16, 16)])))
 
-    M.append(Model("router", "ROUTER", "HORIZONTAL", [
-        *feet((2, 13), (3, 12)),
+    router = [
         Box((1, 1, 2), (15, 7, 14), "m_vent", faces={"north": "router_front", "up": "router_top",
                                                      "south": "router_back", "down": "m_graphite"}),
         Box((0, 1, 2), (1, 7, 3), "m_metal"),
         Box((15, 1, 2), (16, 7, 3), "m_metal"),
         Box((0, 5, 1.5), (1, 6, 2), "m_copper", skip=("south",)),
         Box((15, 5, 1.5), (16, 6, 2), "m_copper", skip=("south",)),
-    ], hit=[(0, 0, 2, 16, 7, 14)]))
+    ]
+    M.append(Model("router", "ROUTER", "FACE", [*feet((2, 13), (3, 12)), *router], hit=[(0, 0, 2, 16, 7, 14)],
+                   wall=(moved(router, dy=4, dz=2) + brackets(5, 4), [(0, 5, 4, 16, 11, 16)])))
 
-    M.append(Model("switch", "SWITCH", "HORIZONTAL", [
-        *feet((1, 14), (4, 11)),
+    switch = [
         Box((0, 1, 3), (16, 5, 13), "m_vent", faces={"north": "switch_front", "up": "switch_top",
                                                      "south": "switch_back", "down": "m_graphite"}),
-    ], hit=[(0, 0, 3, 16, 5, 13)]))
+    ]
+    M.append(Model("switch", "SWITCH", "FACE", [*feet((1, 14), (4, 11)), *switch], hit=[(0, 0, 3, 16, 5, 13)],
+                   wall=(moved(switch, dy=5, dz=3) + brackets(6, 6), [(0, 6, 6, 16, 10, 16)])))
 
-    M.append(Model("repeater", "WIFI_REPEATER", "ATTACH", [
+    repeater = [
         Box((3, 0, 3), (13, 1, 13), "m_metal"),
         Box((4, 1, 4), (12, 5, 12), "m_light", faces={"north": "repeater_front", "up": "repeater_top"}, skip=("down",)),
         Box((7, 5, 7), (9, 6, 9), "m_graphite", skip=("down",)),
         Box((7.5, 6, 7.5), (8.5, 14, 8.5), "m_rubber", skip=("down",)),
         Box((7.25, 13, 7.25), (8.75, 14, 8.75), "m_rubber", skip=("down",)),
-    ], hit=[(3, 0, 3, 13, 5, 13), (7, 5, 7, 9, 14, 9)]))
+    ]
+    # on a wall it stands on two brackets, so the antenna stays upright
+    M.append(Model("repeater", "WIFI_REPEATER", "ATTACH", repeater,
+                   hit=[(3, 0, 3, 13, 5, 13), (7, 5, 7, 9, 14, 9)],
+                   wall=(moved(repeater, dy=2, dz=3) + brackets(2, 6, drop=2),
+                         [(3, 2, 6, 13, 7, 16), (7, 7, 10, 9, 16, 12)])))
 
     for n, kind in (("dhcp_server", "DHCP_SERVER"), ("dns_server", "DNS_SERVER")):
         body, lid = tower(n)
@@ -267,7 +334,7 @@ def build():
         alt={"_on": {"scenario_controller_side": "scenario_controller_side_on"}}))
 
     # ---------------------------------------------------------------- actuators
-    M.append(Model("relay", "RELAY", "HORIZONTAL", [
+    M.append(Model("relay", "RELAY", "FACE", [
         Box((2, 0, 2), (14, 1, 14), "m_graphite_dark"),
         Box((3, 1, 3), (13, 7, 11), "m_graphite", faces={"north": "relay_front", "up": "relay_top"}, skip=("down",)),
         Box((4, 1, 12), (6, 3, 14), "m_copper", skip=("down",)),
@@ -334,8 +401,28 @@ def build():
         Box((6.5, 2, 6.5), (9.5, 7, 9.5), "m_redstone", rot=("y", 45, (8, 2, 8)), skip=("down",)),
         Box((7.25, 7, 7.25), (8.75, 8, 8.75), "m_redstone", rot=("y", 45, (8, 2, 8)), skip=("down",)),
     ], [(4, 0, 4, 12, 8, 12)]))
+    # the thermometer and the rain gauge stay upright on walls and ceilings
+    own = {sid: boxes for sid, boxes, _ in S}
+    temp, rain = own["temperature_sensor"], own["rain_sensor"]
+    upright = {
+        "temperature_sensor": dict(
+            wall=(moved(temp, dy=2, dz=6) + [Box((5, 1, 15), (11, 15, 16), "m_white", name="board")],
+                  [(5, 1, 12, 11, 15, 16)]),
+            ceiling=(moved(temp, dy=3) + [Box((7.5, 15, 7.5), (8.5, 16, 8.5), "m_metal", skip=("down",),
+                                              name="hanger")],
+                     [(5, 3, 6, 11, 16, 10)])),
+        "rain_sensor": dict(
+            wall=(moved(rain, dy=4, dz=4) + [Box((7, 3, 10), (9, 4, 16), "m_metal", name="arm"),
+                                             Box((6, 1, 15), (10, 3, 16), "m_metal", skip=("up",), name="plate")],
+                  [(4, 4, 8, 12, 12, 16), (6, 1, 10, 10, 4, 16)]),
+            ceiling=(moved(rain, dy=5) + [
+                Box((4, 13, 7.5), (5, 15, 8.5), "m_metal", skip=("down", "up"), name="strut"),
+                Box((11, 13, 7.5), (12, 15, 8.5), "m_metal", skip=("down", "up"), name="strut"),
+                Box((4, 15, 7), (12, 16, 9), "m_metal", name="plate")],
+                     [(4, 5, 4, 12, 13, 12), (4, 13, 7, 12, 16, 9)])),
+    }
     for sid, boxes, hit in S:
-        M.append(Model(sid, sid.upper(), "ATTACH", boxes, hit=hit))
+        M.append(Model(sid, sid.upper(), "ATTACH", boxes, hit=hit, **upright.get(sid, {})))
 
     # ---------------------------------------------------------------- ME
     body, lid = rack("me_controller_side", "me_controller_door", "me_rack_side", top="me_controller_top")

@@ -1,19 +1,53 @@
 {
   "variants": {
-    "facing=north": {
+    "face=floor,facing=north": {
       "model": "horonet:block/switch"
     },
-    "facing=east": {
+    "face=floor,facing=east": {
       "model": "horonet:block/switch",
       "y": 90
     },
-    "facing=south": {
+    "face=floor,facing=south": {
       "model": "horonet:block/switch",
       "y": 180
     },
-    "facing=west": {
+    "face=floor,facing=west": {
       "model": "horonet:block/switch",
       "y": 270
+    },
+    "face=wall,facing=north": {
+      "model": "horonet:block/switch_wall"
+    },
+    "face=wall,facing=east": {
+      "model": "horonet:block/switch_wall",
+      "y": 90
+    },
+    "face=wall,facing=south": {
+      "model": "horonet:block/switch_wall",
+      "y": 180
+    },
+    "face=wall,facing=west": {
+      "model": "horonet:block/switch_wall",
+      "y": 270
+    },
+    "face=ceiling,facing=north": {
+      "model": "horonet:block/switch",
+      "x": 180,
+      "y": 180
+    },
+    "face=ceiling,facing=east": {
+      "model": "horonet:block/switch",
+      "x": 180,
+      "y": 270
+    },
+    "face=ceiling,facing=south": {
+      "model": "horonet:block/switch",
+      "x": 180
+    },
+    "face=ceiling,facing=west": {
+      "model": "horonet:block/switch",
+      "x": 180,
+      "y": 90
     }
   }
 }

@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -35,7 +36,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * action bar. Placing / removing marks the level's network engine dirty.
  *
  * <p>Shape, facing and lid come from {@link DeviceLook} (generated with the models): HORIZONTAL devices get
- * {@code HORIZONTAL_FACING}, ATTACH devices (sensors, repeater) get {@code FACING} = the clicked face, devices with a
+ * {@code HORIZONTAL_FACING}, ATTACH devices (sensors, repeater) get {@code FACING} = the clicked face, FACE devices
+ * (router, switch, access point, relay) get {@code HORIZONTAL_FACING} + {@code ATTACH_FACE} like a lever, devices with a
  * front lid get {@code OPEN} (see {@link Lids}).
  */
 public class NetDeviceBlock extends Block implements EntityBlock {
@@ -61,6 +63,10 @@ public class NetDeviceBlock extends Block implements EntityBlock {
         }
         if (d.hasProperty(BlockStateProperties.FACING)) {
             d = d.setValue(BlockStateProperties.FACING, look.mount() == DeviceLook.Mount.ATTACH ? Direction.UP : Direction.NORTH);
+        }
+        if (d.hasProperty(BlockStateProperties.ATTACH_FACE)) {
+            // blockstates saved before 0.17 have no "face": they load with this default
+            d = d.setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR);
         }
         if (d.hasProperty(BlockStateProperties.OPEN)) {
             d = d.setValue(BlockStateProperties.OPEN, false);
@@ -88,6 +94,8 @@ public class NetDeviceBlock extends Block implements EntityBlock {
             builder.add(BlockStateProperties.HORIZONTAL_FACING);
         } else if (l.mount() == DeviceLook.Mount.ATTACH) {
             builder.add(BlockStateProperties.FACING);
+        } else if (l.mount() == DeviceLook.Mount.FACE) {
+            builder.add(BlockStateProperties.HORIZONTAL_FACING, BlockStateProperties.ATTACH_FACE);
         }
         if (l.lid()) {
             builder.add(BlockStateProperties.OPEN);
@@ -101,6 +109,13 @@ public class NetDeviceBlock extends Block implements EntityBlock {
             s = s.setValue(BlockStateProperties.HORIZONTAL_FACING, ctx.getHorizontalDirection().getOpposite());
         } else if (look.mount() == DeviceLook.Mount.ATTACH) {
             s = s.setValue(BlockStateProperties.FACING, ctx.getClickedFace());
+        } else if (look.mount() == DeviceLook.Mount.FACE) {
+            Direction clicked = ctx.getClickedFace();
+            boolean wall = clicked.getAxis() != Direction.Axis.Y;
+            s = s.setValue(BlockStateProperties.ATTACH_FACE,
+                            wall ? AttachFace.WALL : clicked == Direction.UP ? AttachFace.FLOOR : AttachFace.CEILING)
+                    .setValue(BlockStateProperties.HORIZONTAL_FACING,
+                            wall ? clicked : ctx.getHorizontalDirection().getOpposite());
         }
         return s;
     }

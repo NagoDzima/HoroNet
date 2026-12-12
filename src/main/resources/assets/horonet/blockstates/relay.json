@@ -1,19 +1,57 @@
 {
   "variants": {
-    "facing=north": {
+    "face=floor,facing=north": {
       "model": "horonet:block/relay"
     },
-    "facing=east": {
+    "face=floor,facing=east": {
       "model": "horonet:block/relay",
       "y": 90
     },
-    "facing=south": {
+    "face=floor,facing=south": {
       "model": "horonet:block/relay",
       "y": 180
     },
-    "facing=west": {
+    "face=floor,facing=west": {
       "model": "horonet:block/relay",
       "y": 270
+    },
+    "face=wall,facing=north": {
+      "model": "horonet:block/relay",
+      "x": 90
+    },
+    "face=wall,facing=east": {
+      "model": "horonet:block/relay",
+      "x": 90,
+      "y": 90
+    },
+    "face=wall,facing=south": {
+      "model": "horonet:block/relay",
+      "x": 90,
+      "y": 180
+    },
+    "face=wall,facing=west": {
+      "model": "horonet:block/relay",
+      "x": 90,
+      "y": 270
+    },
+    "face=ceiling,facing=north": {
+      "model": "horonet:block/relay",
+      "x": 180,
+      "y": 180
+    },
+    "face=ceiling,facing=east": {
+      "model": "horonet:block/relay",
+      "x": 180,
+      "y": 270
+    },
+    "face=ceiling,facing=south": {
+      "model": "horonet:block/relay",
+      "x": 180
+    },
+    "face=ceiling,facing=west": {
+      "model": "horonet:block/relay",
+      "x": 180,
+      "y": 90
     }
   }
 }

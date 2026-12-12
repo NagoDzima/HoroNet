@@ -1,21 +1,22 @@
 package io.github.horonet.net;
 
-import java.util.EnumMap;
-import java.util.Map;
+import javax.annotation.Nullable;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * How a device block is shaped and placed: its mount (which facing property it has), whether it has a front lid
+ * How a device block is shaped and placed: its mount (which orientation properties it has), whether it has a front lid
  * ({@link BlockStateProperties#OPEN}) and its hit box. The boxes and mounts are generated together with the block
  * models by {@code tools/textures/gen_assets.py} ({@link DeviceLookData}), so the hit box always matches the model.
  *
- * <p>Rotations match the generated blockstates exactly: a model is drawn facing north (front at z = 0) for
- * {@link Mount#HORIZONTAL} and {@link Mount#FACING}, and standing on the floor (pointing up) for {@link Mount#ATTACH}.
+ * <p>Rotations match the generated blockstates exactly (models16.orientations()): a model is drawn facing north (front
+ * at z = 0), and {@link Mount#ATTACH} / {@link Mount#FACE} models stand on the floor. A block may have its own wall or
+ * ceiling model; that one is only turned around Y.
  */
 public final class DeviceLook {
     public enum Mount {
@@ -25,26 +26,46 @@ public final class DeviceLook {
         HORIZONTAL,
         /** {@code FACING} (6 ways), the clicked face: sensors on floors, walls and ceilings. */
         ATTACH,
+        /**
+         * {@code ATTACH_FACE} + {@code HORIZONTAL_FACING}, like a lever: flat network gear on floors, walls and
+         * ceilings. On a wall the facing points away from it; elsewhere the front looks at the player.
+         */
+        FACE,
         /** {@code FACING} (6 ways) added by {@link DirectionalDeviceBlock}: the front touches its target. */
         FACING
     }
 
     private final Mount mount;
     private final boolean lid;
-    private final Map<Direction, VoxelShape> shapes = new EnumMap<>(Direction.class);
+    private final VoxelShape[] shapes = new VoxelShape[AttachFace.values().length * Direction.values().length];
 
     DeviceLook(Mount mount, boolean lid, double[][] boxes) {
+        this(mount, lid, boxes, null, null);
+    }
+
+    /** {@code wall} / {@code ceiling}: boxes of the block's own model there, or null to rotate the floor boxes. */
+    DeviceLook(Mount mount, boolean lid, double[][] boxes, @Nullable double[][] wall, @Nullable double[][] ceiling) {
         this.mount = mount;
         this.lid = lid;
-        for (Direction d : Direction.values()) {
-            int[] r = rotation(mount, d);
-            VoxelShape s = Shapes.empty();
-            for (double[] b : boxes) {
-                s = Shapes.or(s, Shapes.create(rotate(new AABB(b[0] / 16, b[1] / 16, b[2] / 16, b[3] / 16, b[4] / 16,
-                        b[5] / 16), r[0], r[1])));
+        for (AttachFace face : AttachFace.values()) {
+            double[][] own = face == AttachFace.WALL ? wall : face == AttachFace.CEILING ? ceiling : null;
+            for (Direction d : Direction.values()) {
+                if (mount == Mount.FACE && d.getAxis() == Direction.Axis.Y) {
+                    continue;
+                }
+                int[] r = own != null ? new int[] {0, yaw(d)} : rotation(mount, face, d);
+                VoxelShape s = Shapes.empty();
+                for (double[] b : own != null ? own : boxes) {
+                    s = Shapes.or(s, Shapes.create(rotate(new AABB(b[0] / 16, b[1] / 16, b[2] / 16, b[3] / 16,
+                            b[4] / 16, b[5] / 16), r[0], r[1])));
+                }
+                shapes[index(face, d)] = s.optimize();
             }
-            shapes.put(d, s.optimize());
         }
+    }
+
+    private static int index(AttachFace face, Direction d) {
+        return face.ordinal() * Direction.values().length + d.ordinal();
     }
 
     public Mount mount() {
@@ -62,7 +83,7 @@ public final class DeviceLook {
     /** The direction the model is turned to in this state (NORTH when the block has no facing). */
     public Direction direction(BlockState state) {
         return switch (mount) {
-            case HORIZONTAL -> state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+            case HORIZONTAL, FACE -> state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
                     ? state.getValue(BlockStateProperties.HORIZONTAL_FACING) : Direction.NORTH;
             case ATTACH -> state.hasProperty(BlockStateProperties.FACING)
                     ? state.getValue(BlockStateProperties.FACING) : Direction.UP;
@@ -72,32 +93,51 @@ public final class DeviceLook {
         };
     }
 
-    public VoxelShape shape(BlockState state) {
-        return shapes.get(direction(state));
-    }
-
-    /** Blockstate rotation {x, y} (degrees) of the model for this direction, as in the generated blockstates. */
-    public static int[] rotation(Mount mount, Direction d) {
+    /** The surface the device sits on (FLOOR for mounts that only stand). */
+    private AttachFace face(BlockState state) {
+        if (mount == Mount.FACE && state.hasProperty(BlockStateProperties.ATTACH_FACE)) {
+            return state.getValue(BlockStateProperties.ATTACH_FACE);
+        }
         if (mount == Mount.ATTACH) {
-            return switch (d) {
-                case UP -> new int[] {0, 0};
-                case DOWN -> new int[] {180, 0};
-                case NORTH -> new int[] {90, 0};
-                case EAST -> new int[] {90, 90};
-                case SOUTH -> new int[] {90, 180};
-                case WEST -> new int[] {90, 270};
+            return switch (direction(state)) {
+                case UP -> AttachFace.FLOOR;
+                case DOWN -> AttachFace.CEILING;
+                default -> AttachFace.WALL;
             };
         }
-        if (mount == Mount.NONE) {
-            return new int[] {0, 0};
-        }
+        return AttachFace.FLOOR;
+    }
+
+    public VoxelShape shape(BlockState state) {
+        return shapes[index(face(state), direction(state))];
+    }
+
+    /** Yaw of a model drawn facing north that is turned to d (0 for up / down). */
+    private static int yaw(Direction d) {
         return switch (d) {
-            case NORTH -> new int[] {0, 0};
-            case EAST -> new int[] {0, 90};
-            case SOUTH -> new int[] {0, 180};
-            case WEST -> new int[] {0, 270};
-            case UP -> new int[] {270, 0};
-            case DOWN -> new int[] {90, 0};
+            case EAST -> 90;
+            case SOUTH -> 180;
+            case WEST -> 270;
+            default -> 0;
+        };
+    }
+
+    /**
+     * Blockstate rotation {x, y} (degrees) of the floor model, as in the generated blockstates. {@code face} only
+     * matters for {@link Mount#FACE}; {@link Mount#ATTACH} derives it from d.
+     */
+    private static int[] rotation(Mount mount, AttachFace face, Direction d) {
+        return switch (mount) {
+            case NONE -> new int[] {0, 0};
+            case HORIZONTAL -> new int[] {0, yaw(d)};
+            case FACING -> new int[] {d == Direction.UP ? 270 : d == Direction.DOWN ? 90 : 0, yaw(d)};
+            case ATTACH -> new int[] {d == Direction.UP ? 0 : d == Direction.DOWN ? 180 : 90, yaw(d)};
+            case FACE -> switch (face) {
+                case FLOOR -> new int[] {0, yaw(d)};
+                case WALL -> new int[] {90, yaw(d)};
+                // x 180 also turns the front around: turn it back to the player
+                case CEILING -> new int[] {180, (yaw(d) + 180) % 360};
+            };
         };
     }
 

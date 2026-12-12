@@ -4,26 +4,21 @@
       "model": "horonet:block/temperature_sensor"
     },
     "facing=down": {
-      "model": "horonet:block/temperature_sensor",
-      "x": 180
+      "model": "horonet:block/temperature_sensor_ceiling"
     },
     "facing=north": {
-      "model": "horonet:block/temperature_sensor",
-      "x": 90
+      "model": "horonet:block/temperature_sensor_wall"
     },
     "facing=east": {
-      "model": "horonet:block/temperature_sensor",
-      "x": 90,
+      "model": "horonet:block/temperature_sensor_wall",
       "y": 90
     },
     "facing=south": {
-      "model": "horonet:block/temperature_sensor",
-      "x": 90,
+      "model": "horonet:block/temperature_sensor_wall",
       "y": 180
     },
     "facing=west": {
-      "model": "horonet:block/temperature_sensor",
-      "x": 90,
+      "model": "horonet:block/temperature_sensor_wall",
       "y": 270
     }
   }

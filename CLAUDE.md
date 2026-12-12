@@ -344,3 +344,12 @@
   (без цього збереження світу з кабелями могло зависнути).
 - Перевірено тимчасовим GameTest (hit -> порт для 4 напрямків, корди, лінки, предмет із даними, збереження). Рендер
   кордів, підсвічування й дверцята в грі не перевірені.
+
+### Кріплення на стіну й стелю (0.17, протокол не змінювався)
+- `DeviceLook.Mount.FACE` (router, switch, access_point, relay): `HORIZONTAL_FACING` + `ATTACH_FACE` (за замовчуванням
+  floor, тому старі blockstate не змінюються). Wall: facing від стіни; floor/ceiling: передом до гравця.
+- Таблиця поворотів — `models16.orientations()`; `DeviceLook.rotation` її повторює, змінювати разом.
+  `Model(wall=(boxes, hit), ceiling=...)` — власна модель (`<block>_wall` / `_ceiling`, тільки поворот по Y), коли
+  простий поворот виглядає погано; `moved()` зберігає UV. ATTACH: власні моделі мають repeater, rain_sensor,
+  temperature_sensor. Опора не потрібна (блок не випадає).
+- Перевірка: `preview_models.py mounts [блоки]` → `branding/models/preview_mounts.png`.

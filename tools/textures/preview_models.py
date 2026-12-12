@@ -137,7 +137,7 @@ def load(name):
         return json.load(fh)
 
 
-def render(name, hit, ps=None, label=None, scale=8.5):
+def render(name, hit, ps=None, label=None, scale=8.5, support=None):
     if ps is None:
         ps = polys(load(name))
     ps.sort(key=lambda p: p[0])
@@ -147,6 +147,8 @@ def render(name, hit, ps=None, label=None, scale=8.5):
     tf = lambda p: (cx + p[0] * scale, cy + p[1] * scale)
     for a, b in box_edges((0, 0, 0, 16, 16, 16)):
         dr.line([tf(proj(a)), tf(proj(b))], fill=(90, 96, 108, 255))
+    for a, b in box_edges(support) if support else ():
+        dr.line([tf(proj(a)), tf(proj(b))], fill=(80, 170, 255, 255), width=3)
     for _, pts, col in ps:
         dr.polygon([tf(p) for p in pts], fill=col, outline=col)
     for h in hit if label is None else ():
@@ -244,7 +246,61 @@ def cabinet_sheet():
     print(out, "door clipping:", clip_check(m))
 
 
+def turn(x_rot, y_rot):
+    """Point transform of a blockstate rotation, the same as net/DeviceLook.rotate (first around X, then Y)."""
+    def f(p):
+        x, y, z = p[0] - 8, p[1] - 8, p[2] - 8
+        for _ in range(x_rot // 90 % 4):
+            y, z = z, -y
+        for _ in range(y_rot // 90 % 4):
+            x, z = -z, x
+        return (x + 8, y + 8, z + 8)
+    return f
+
+
+def mounts_sheet(only=()):
+    """Floor / wall / ceiling states of every FACE and ATTACH block, two facings each, with hit boxes (red) and the
+    supporting surface (blue)."""
+    models = [m for m in models16.build() if m.mount in ("FACE", "ATTACH") and (not only or m.block in only)]
+    support = {"floor": (0, -0.3, 0, 16, 0, 16), "wall": (0, 0, 16, 16, 16, 16.3),
+               "ceiling": (0, 16, 0, 16, 16.3, 16)}
+    cols = ("floor north", "floor east", "wall north", "wall east", "wall south", "wall west", "ceiling north",
+            "ceiling east")
+    tile = TILE * 2 // 3
+    sheet = Image.new("RGBA", (len(cols) * tile, len(models) * tile), (30, 32, 36, 255))
+    for r, m in enumerate(models):
+        states = {key: rest for key, *rest in models16.orientations(m)}
+        for c, col in enumerate(cols):
+            face, d = col.split()
+            if m.mount == "FACE":
+                suffix, x, y, hit = states[f"face={face},facing={d}"]
+            else:
+                fd = {"floor": "up", "ceiling": "down"}.get(face, d)
+                if face != "wall" and d != "north":
+                    continue
+                suffix, x, y, hit = states["facing=" + fd]
+            f = turn(x, y)
+            boxes = []
+            for h in hit:
+                a, b = f(h[:3]), f(h[3:])
+                boxes.append(tuple(map(min, a, b)) + tuple(map(max, a, b)))
+            back = support[face]
+            if face == "wall":
+                g = turn(0, y)
+                a, b = g(back[:3]), g(back[3:])
+                back = tuple(map(min, a, b)) + tuple(map(max, a, b))
+            img = render(m.block, boxes, polys(load(m.block + suffix), f), None, 8.5, back)
+            ImageDraw.Draw(img).text((6, 6), col, fill=(240, 240, 240, 255))
+            sheet.paste(img.resize((tile, tile), Image.LANCZOS), (c * tile, r * tile))
+    out = os.path.join(ROOT, "branding", "models", "preview_mounts.png")
+    sheet.save(out)
+    print(out, [m.block for m in models])
+
+
 def main(only):
+    if only and only[0] == "mounts":
+        mounts_sheet(only[1:])
+        return
     if only == ["cabinet"]:
         cabinet_sheet()
         return
