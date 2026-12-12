@@ -17,8 +17,8 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Physical layer: walks cable segments from device faces (never into unloaded chunks) and turns them into
- * links between ports. 2 ends = link, 1 = unplugged, 3+ = invalid, longer than the limit = too long,
+ * Physical layer: walks cable segments (one strand colour) from the device faces they are plugged into (never into
+ * unloaded chunks) and turns them into links between ports. 2 ends = link, 1 = unplugged, 3+ = invalid, longer than the limit = too long,
  * reaching an unloaded chunk = unloaded.
  */
 final class CableScan {
@@ -34,6 +34,10 @@ final class CableScan {
     final List<String[]> logs = new ArrayList<>();
 
     private record End(Dev dev, Direction face) {
+    }
+
+    /** One strand of one cable block. */
+    private record Node(BlockPos pos, DyeColor color) {
     }
 
     static CableScan scan(ServerLevel level, Map<String, Dev> devs, int maxLen) {
@@ -57,7 +61,7 @@ final class CableScan {
             for (Direction face : Direction.values()) {
                 BlockPos np = d.blockPos.relative(face);
                 if (nb.isPort(ds, face) && level.isLoaded(np)
-                        && level.getBlockState(np).getBlock() instanceof CableBlock) {
+                        && CableBlock.plug(level, np, face.getOpposite()) != null) {
                     faces.add(face);
                 }
             }
@@ -67,11 +71,12 @@ final class CableScan {
                 s.nicFace.put(d.key, faces.get(0));
             }
         }
-        Set<BlockPos> visited = new HashSet<>();
+        Set<Node> visited = new HashSet<>();
         int visits = 0;
         for (Dev d : byPos.values()) {
             for (Direction face : cabled.getOrDefault(d.key, List.of())) {
-                BlockPos start = d.blockPos.relative(face);
+                BlockPos at = d.blockPos.relative(face);
+                Node start = new Node(at, CableBlock.plug(level, at, face.getOpposite()));
                 if (visited.contains(start) || visits > MAX_VISITS) {
                     continue;
                 }
@@ -89,34 +94,30 @@ final class CableScan {
         return e.face == nicFace.get(e.dev.key) ? new PortRef(e.dev.key, 0) : null;
     }
 
-    private int segment(ServerLevel level, BlockPos start, Map<BlockPos, Dev> byPos, Set<BlockPos> visited, int maxLen) {
-        BlockState first = level.getBlockState(start);
-        if (!(first.getBlock() instanceof CableBlock)) {
-            return 0;
-        }
-        DyeColor color = first.getValue(CableBlock.COLOR);
+    private int segment(ServerLevel level, Node start, Map<BlockPos, Dev> byPos, Set<Node> visited, int maxLen) {
+        DyeColor color = start.color();
         Set<BlockPos> seg = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         List<End> ends = new ArrayList<>();
         Set<String> endKeys = new HashSet<>();
         boolean unloaded = false;
         boolean tooLong = false;
-        seg.add(start);
-        queue.add(start);
+        seg.add(start.pos());
+        queue.add(start.pos());
         while (!queue.isEmpty()) {
             BlockPos c = queue.poll();
-            BlockState cs = level.getBlockState(c);
+            int mask = CableBlock.strands(level, c).getOrDefault(color, 0);
             for (Direction dir : Direction.values()) {
                 BlockPos n = c.relative(dir);
                 if (!level.isLoaded(n)) {
-                    if (cs.getBlock() instanceof CableBlock && cs.getValue(CableBlock.SIDES.get(dir))) {
+                    if ((mask & 1 << dir.ordinal()) != 0) {
                         unloaded = true;
                     }
                     continue;
                 }
                 BlockState ns = level.getBlockState(n);
                 if (ns.getBlock() instanceof CableBlock) {
-                    if (ns.getValue(CableBlock.COLOR) == color && !seg.contains(n)) {
+                    if (!seg.contains(n) && CableBlock.strands(level, n).containsKey(color)) {
                         seg.add(n);
                         if (seg.size() > maxLen) {
                             tooLong = true;
@@ -128,12 +129,15 @@ final class CableScan {
                 }
                 Dev d = byPos.get(n);
                 if (d != null && ns.getBlock() instanceof NetDeviceBlock nb && nb.isPort(ns, dir.getOpposite())
+                        && CableBlock.plug(level, c, dir) == color
                         && endKeys.add(d.key + "/" + dir.getOpposite().ordinal())) {
                     ends.add(new End(d, dir.getOpposite()));
                 }
             }
         }
-        visited.addAll(seg);
+        for (BlockPos p : seg) {
+            visited.add(new Node(p, color));
+        }
         List<PortRef> ports = new ArrayList<>();
         for (End e : ends) {
             PortRef p = portOf(e);

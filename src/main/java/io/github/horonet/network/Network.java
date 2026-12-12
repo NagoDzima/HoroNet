@@ -12,7 +12,7 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("15");
+        PayloadRegistrar registrar = event.registrar("16");
         io.github.horonet.me.MePayloads.register(registrar);
         io.github.horonet.me.craft.CraftPayloads.register(registrar);
 

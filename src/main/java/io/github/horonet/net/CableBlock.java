@@ -2,12 +2,18 @@ package io.github.horonet.net;
 
 import com.mojang.serialization.MapCodec;
 import io.github.horonet.net.engine.NetEngine;
+import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
@@ -18,21 +24,32 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Network cable: a thin pipe joining same-coloured cables and device ports. A connected run of one colour is a
- * segment; a segment with exactly two device ends is a link (see the engine). Right-click with a dye recolours it.
+ * Network cable: a block holding up to one thin strand per colour ({@link CableBlockEntity}). Strands of one colour
+ * that touch form a segment; a segment with exactly two device ends is a link (see the engine). A dye recolours the
+ * strand aimed at, breaking removes it; sneak + empty hand changes which strand plugs into an adjacent device.
+ *
+ * <p>{@link #COLOR} and {@link #SIDES} are only the pre-0.17 data (and the look of a just placed cable): they must
+ * stay in the state definition so old worlds load, but the block entity is the truth.
  */
-public class CableBlock extends Block {
+public class CableBlock extends Block implements EntityBlock {
     public static final MapCodec<CableBlock> CODEC = simpleCodec(CableBlock::new);
     public static final EnumProperty<DyeColor> COLOR = EnumProperty.create("color", DyeColor.class);
     public static final Map<Direction, BooleanProperty> SIDES = new EnumMap<>(Map.of(
@@ -40,12 +57,10 @@ public class CableBlock extends Block {
             Direction.NORTH, BlockStateProperties.NORTH, Direction.SOUTH, BlockStateProperties.SOUTH,
             Direction.WEST, BlockStateProperties.WEST, Direction.EAST, BlockStateProperties.EAST));
 
-    private static final VoxelShape CORE = box(6, 6, 6, 10, 10, 10);
-    private static final Map<Direction, VoxelShape> ARMS = new EnumMap<>(Map.of(
-            Direction.DOWN, box(6, 0, 6, 10, 6, 10), Direction.UP, box(6, 10, 6, 10, 16, 10),
-            Direction.NORTH, box(6, 6, 0, 10, 10, 6), Direction.SOUTH, box(6, 6, 10, 10, 10, 16),
-            Direction.WEST, box(0, 6, 6, 6, 10, 10), Direction.EAST, box(10, 6, 6, 16, 10, 10)));
-    private static final Map<Integer, VoxelShape> SHAPES = new ConcurrentHashMap<>();
+    private static final Map<ShapeKey, VoxelShape> SHAPES = new ConcurrentHashMap<>();
+
+    private record ShapeKey(Map<DyeColor, Integer> strands, List<BlockState> devices) {
+    }
 
     public CableBlock(Properties properties) {
         super(properties);
@@ -67,20 +82,71 @@ public class CableBlock extends Block {
         SIDES.values().forEach(builder::add);
     }
 
-    /** Does a cable of this colour at pos connect towards dir? */
-    public static boolean connects(BlockGetter level, BlockPos pos, Direction dir, DyeColor color) {
-        BlockPos n = pos.relative(dir);
-        BlockState ns = level.getBlockState(n);
-        if (ns.getBlock() instanceof CableBlock) {
-            return ns.getValue(COLOR) == color;
-        }
-        return ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite());
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new CableBlockEntity(pos, state);
     }
 
-    private static BlockState withConnections(BlockState state, BlockGetter level, BlockPos pos) {
-        DyeColor c = state.getValue(COLOR);
+    // ------------------------------------------------------------------ strands
+
+    /** The single strand a block state describes (all a pre-0.17 cable had). */
+    public static Map<DyeColor, Integer> legacyStrands(BlockState state) {
+        int mask = 0;
         for (Map.Entry<Direction, BooleanProperty> e : SIDES.entrySet()) {
-            state = state.setValue(e.getValue(), connects(level, pos, e.getKey(), c));
+            if (state.getValue(e.getValue())) {
+                mask |= 1 << e.getKey().ordinal();
+            }
+        }
+        EnumMap<DyeColor, Integer> out = new EnumMap<>(DyeColor.class);
+        out.put(state.getValue(COLOR), mask);
+        return out;
+    }
+
+    /** Strands of the cable at pos: never empty for a cable, empty when there is none. */
+    public static Map<DyeColor, Integer> strands(BlockGetter level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            return be.strands();
+        }
+        BlockState s = level.getBlockState(pos);
+        return s.getBlock() instanceof CableBlock ? legacyStrands(s) : Map.of();
+    }
+
+    /** The colour a device on side dir of the cable at pos is plugged into (null: no cable there). */
+    @Nullable
+    public static DyeColor plug(BlockGetter level, BlockPos pos, Direction dir) {
+        if (level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            return be.plug(dir);
+        }
+        BlockState s = level.getBlockState(pos);
+        return s.getBlock() instanceof CableBlock ? s.getValue(COLOR) : null;
+    }
+
+    /** Recomputes this cable and the cables around it after a strand or plug change. */
+    public static void refreshAround(ServerLevel level, BlockPos pos) {
+        refreshAt(level, pos);
+        for (Direction d : Direction.values()) {
+            refreshAt(level, pos.relative(d));
+        }
+        NetEngine.markDirty(level);
+    }
+
+    private static void refreshAt(ServerLevel level, BlockPos pos) {
+        if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            be.refresh(level);
+        }
+    }
+
+    // ------------------------------------------------------------------ placement
+
+    private static BlockState withConnections(BlockState state, BlockGetter level, BlockPos pos) {
+        DyeColor color = state.getValue(COLOR);
+        for (Map.Entry<Direction, BooleanProperty> e : SIDES.entrySet()) {
+            Direction dir = e.getKey();
+            BlockPos n = pos.relative(dir);
+            BlockState ns = level.getBlockState(n);
+            boolean on = ns.getBlock() instanceof CableBlock ? strands(level, n).containsKey(color)
+                    : ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite());
+            state = state.setValue(e.getValue(), on);
         }
         return state;
     }
@@ -93,32 +159,17 @@ public class CableBlock extends Block {
     @Override
     protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level,
                                      BlockPos pos, BlockPos neighborPos) {
-        return state.setValue(SIDES.get(dir), connects(level, pos, dir, state.getValue(COLOR)));
-    }
-
-    @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
-                                              Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!(stack.getItem() instanceof DyeItem dye)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (level instanceof ServerLevel server) {
+            refreshAt(server, pos);
         }
-        if (state.getValue(COLOR) == dye.getDyeColor()) {
-            return ItemInteractionResult.CONSUME;
-        }
-        if (!level.isClientSide) {
-            BlockState recoloured = withConnections(state.setValue(COLOR, dye.getDyeColor()), level, pos);
-            level.setBlock(pos, recoloured, Block.UPDATE_ALL);
-            if (!player.getAbilities().instabuild) {
-                stack.shrink(1);
-            }
-        }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return state;
     }
 
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (!level.isClientSide && oldState != state) {
+        if (level instanceof ServerLevel server && !oldState.is(this)) {
+            refreshAt(server, pos);
             NetEngine.markDirty(level);
         }
     }
@@ -131,26 +182,152 @@ public class CableBlock extends Block {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
+    // ------------------------------------------------------------------ interaction
+
+    /** The strand at a world position on (or near) the cable's surface. */
+    public static DyeColor strandAt(Level level, BlockPos pos, Vec3 hit) {
+        Map<DyeColor, Integer> strands = strands(level, pos);
+        List<CableGeometry.Part> parts = CableGeometry.build(strands, CableGeometry.devices(level, pos, strands));
+        return CableGeometry.strandAt(parts, hit.subtract(Vec3.atLowerCornerOf(pos)).scale(16));
+    }
+
+    public static Component colorName(DyeColor color) {
+        return Component.translatable("color.minecraft." + color.getName());
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!(stack.getItem() instanceof DyeItem dye) || !player.mayBuild()) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            DyeColor aimed = strandAt(level, pos, hit.getLocation());
+            DyeColor to = dye.getDyeColor();
+            if (aimed == to) {
+                return ItemInteractionResult.CONSUME;
+            }
+            if (be.strands().containsKey(to)) {
+                player.displayClientMessage(Component.translatable("horonet.cable.has_color", colorName(to)), true);
+                return ItemInteractionResult.CONSUME;
+            }
+            be.recolor(server, aimed, to);
+            stack.consume(1, player);
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Sneak + empty hand: the next strand plugs into the device on the aimed side. */
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                               BlockHitResult hit) {
+        if (!player.isShiftKeyDown() || !player.getMainHandItem().isEmpty() || !player.mayBuild()
+                || strands(level, pos).size() < 2) {
+            return InteractionResult.PASS;
+        }
+        // of the sides with a device, the one the aimed point leans towards
+        Vec3 from = hit.getLocation().subtract(Vec3.atCenterOf(pos));
+        Direction side = null;
+        BlockState device = null;
+        double best = -Double.MAX_VALUE;
+        for (Direction d : Direction.values()) {
+            BlockState ns = level.getBlockState(pos.relative(d));
+            if (ns.getBlock() instanceof NetDeviceBlock nb && nb.isPort(ns, d.getOpposite())) {
+                double score = from.dot(Vec3.atLowerCornerOf(d.getNormal()));
+                if (score > best) {
+                    best = score;
+                    side = d;
+                    device = ns;
+                }
+            }
+        }
+        if (side == null) {
+            return InteractionResult.PASS;
+        }
+        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            DyeColor now = be.cyclePlug(server, side);
+            player.displayClientMessage(Component.translatable("horonet.cable.plug",
+                    device.getBlock().getName(), colorName(now)), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Breaking a bundle removes only the aimed strand; the block stays until the last one. */
+    @Override
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
+                                       boolean willHarvest, FluidState fluid) {
+        if (strands(level, pos).size() < 2) {
+            return super.onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid);
+        }
+        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof CableBlockEntity be) {
+            Vec3 eye = player.getEyePosition();
+            Vec3 end = eye.add(Vec3.directionFromRotation(player.getXRot(), player.getYRot())
+                    .scale(player.blockInteractionRange() + 1));
+            BlockHitResult hit = state.getShape(level, pos).clip(eye, end, pos);
+            if (hit != null) {
+                be.removeStrand(server, strandAt(level, pos, hit.getLocation()));
+                if (!player.hasInfiniteMaterials()) {
+                    popResource(level, pos, new ItemStack(this));
+                }
+            }
+        }
+        return false;
+    }
+
+    /** One cable item per strand, however the whole block is destroyed. */
+    @Override
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        List<ItemStack> drops = super.getDrops(state, params);
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof CableBlockEntity be) {
+            for (ItemStack drop : drops) {
+                if (drop.is(asItem())) {
+                    drop.setCount(be.strands().size());
+                }
+            }
+        }
+        return drops;
+    }
+
+    // ------------------------------------------------------------------ shape
+
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        int mask = 0;
-        int i = 0;
-        for (Direction d : Direction.values()) {
-            if (state.getValue(SIDES.get(d))) {
-                mask |= 1 << i;
-            }
-            i++;
+        Map<DyeColor, Integer> strands = strands(level, pos);
+        if (strands.isEmpty()) {
+            strands = legacyStrands(state);
         }
-        return SHAPES.computeIfAbsent(mask, m -> {
-            VoxelShape s = CORE;
-            int j = 0;
-            for (Direction d : Direction.values()) {
-                if ((m & 1 << j) != 0) {
-                    s = Shapes.or(s, ARMS.get(d));
-                }
-                j++;
+        BlockState[] devices = CableGeometry.devices(level, pos, strands);
+        ShapeKey key = new ShapeKey(new EnumMap<>(strands), Arrays.asList(devices));
+        VoxelShape cached = SHAPES.get(key);
+        if (cached == null) {
+            cached = shape(CableGeometry.build(strands, devices));
+            SHAPES.put(key, cached);
+        }
+        return cached;
+    }
+
+    /** Union of the parts inside the block, snapped outwards to half pixels (keeps the voxel grid small). */
+    private static VoxelShape shape(List<CableGeometry.Part> parts) {
+        VoxelShape s = Shapes.empty();
+        for (CableGeometry.Part part : parts) {
+            double x0 = lower(part.box().minX);
+            double y0 = lower(part.box().minY);
+            double z0 = lower(part.box().minZ);
+            double x1 = upper(part.box().maxX);
+            double y1 = upper(part.box().maxY);
+            double z1 = upper(part.box().maxZ);
+            if (x1 > x0 && y1 > y0 && z1 > z0) {
+                s = Shapes.joinUnoptimized(s, box(x0, y0, z0, x1, y1, z1), BooleanOp.OR);
             }
-            return s;
-        });
+        }
+        return s.optimize();
+    }
+
+    private static double lower(double v) {
+        return Math.max(0, Math.min(16, Math.floor(v * 2) / 2));
+    }
+
+    private static double upper(double v) {
+        return Math.max(0, Math.min(16, Math.ceil(v * 2) / 2));
     }
 }

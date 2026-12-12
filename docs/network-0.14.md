@@ -34,6 +34,10 @@ Right-click with a dye recolours that cable block. Item `horonet:cable` (crafted
 - Unloaded chunks: a segment that reaches an unloaded chunk is treated as down.
 - Cable colour matters only for joining cables; parallel runs need different colours.
 
+**0.17 (bundles):** one block holds up to one strand per colour (`CableBlockEntity`). A segment is walked by
+(position, colour); a device face sees only the strand plugged into it (first colour by default, sneak + empty hand
+cycles). Dye and breaking act on one strand. Old cables migrate from their block state.
+
 ### Wi-Fi
 - Access point (`horonet:access_point`): config SSID, security OPEN / WPA2 (pre-shared key 8..63 chars), channel
   1/6/11, radio on/off. Range `network.wifiRange` (default 24 blocks, spherical distance). It bridges wireless

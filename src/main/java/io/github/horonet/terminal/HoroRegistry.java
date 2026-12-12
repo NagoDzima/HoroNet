@@ -2,6 +2,8 @@ package io.github.horonet.terminal;
 
 import io.github.horonet.HoroNet;
 import io.github.horonet.net.CableBlock;
+import io.github.horonet.net.CableBlockEntity;
+import io.github.horonet.net.CableItem;
 import io.github.horonet.net.DirectionalDeviceBlock;
 import io.github.horonet.net.Kind;
 import io.github.horonet.net.NetDeviceBlock;
@@ -64,7 +66,8 @@ public final class HoroRegistry {
                 .mapColor(MapColor.COLOR_GRAY)
                 .strength(0.3f)
                 .sound(SoundType.WOOL)
-                .noOcclusion();
+                .noOcclusion()
+                .dynamicShape(); // depends on the block entity and the neighbours
     }
 
     /** All block items, in creative-tab order. */
@@ -118,13 +121,22 @@ public final class HoroRegistry {
             () -> new DirectionalDeviceBlock(sensor(), Kind.ACTIVATOR, ActuatorBlockEntity::new));
 
     // ---- cable, tablet, guide
-    public static final DeferredBlock<CableBlock> CABLE = block("cable", () -> new CableBlock(cable()));
+    public static final DeferredBlock<CableBlock> CABLE = BLOCKS.register("cable", () -> new CableBlock(cable()));
+
+    static { // same id and tab position as a plain block item, but sneak-use adds strands
+        BLOCK_ITEMS.add(ITEMS.<BlockItem>register("cable",
+                () -> new CableItem(CABLE.get(), new net.minecraft.world.item.Item.Properties())));
+    }
     public static final DeferredItem<TabletItem> TABLET = ITEMS.registerItem("tablet", TabletItem::new,
             new net.minecraft.world.item.Item.Properties().stacksTo(1));
     public static final DeferredItem<ManualItem> MANUAL = ITEMS.registerItem("manual", ManualItem::new,
             new net.minecraft.world.item.Item.Properties().stacksTo(1));
 
     // ---- block entities
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CableBlockEntity>> CABLE_BE =
+            BLOCK_ENTITIES.register("cable",
+                    () -> BlockEntityType.Builder.of(CableBlockEntity::new, CABLE.get()).build(null));
     @SuppressWarnings("DataFlowIssue") // the data fixer type is unused for mod block entities
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NetDeviceBlockEntity>> ROUTER_BE =
             BLOCK_ENTITIES.register("router", () -> BlockEntityType.Builder.<NetDeviceBlockEntity>of(

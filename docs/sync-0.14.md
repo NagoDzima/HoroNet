@@ -101,3 +101,9 @@ Iface tag: `ip` int, `prefix` int, `shutdown` bool, `dot1q` int (subs), `desc` s
   `threads`, `job`. Pattern provider adds `blocking` / `inventory` / `assembler` bool, `last` lang key
   (`horonet.me.provider.last.*`), `patterns` list of strings ("C|P count x name"). Assembler adds `busy` /
   `provider` bool, `making` name, `progress` int 0..100, `crafted` long.
+
+## Cable block entity (0.17, `horonet:cable`)
+Saved and sent as the update tag:
+- `strands`: compound, colour name -> byte side mask (bit = `Direction.ordinal()`).
+- `plugs`: compound, side name -> colour name (the strand plugged into the device on that side).
+A cable without this data (pre-0.17) is one strand built from the block state (`color` + six side flags).

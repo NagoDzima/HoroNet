@@ -15,5 +15,6 @@ public final class HoroNetClient {
                 event.register(io.github.horonet.terminal.HoroRegistry.MANAGER_MENU.get(),
                         io.github.horonet.client.ManagerScreen::new));
         io.github.horonet.client.me.MeClient.register(modBus);
+        modBus.addListener(io.github.horonet.client.CableModel::onBake);
     }
 }

@@ -299,46 +299,15 @@ def item_models():
         item_model(i, {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{i}"}})
 
 
-def face(uv, cull=None):
-    f = {"uv": uv, "texture": "#cable"}
-    if cull:
-        f["cullface"] = cull
-    return f
-
-
 def cable():
+    # the block is drawn in code (client/CableModel): one variant for every state, only the particle texture here
     for c in COLORS:
-        t = tex("cable_" + c)
-        block_model(f"cable_core_{c}", {
-            "ambientocclusion": False,
-            "textures": {"cable": t, "particle": t},
-            "elements": [{
-                "from": [6, 6, 6], "to": [10, 10, 10],
-                "faces": {d: face([6, 6, 10, 10]) for d in ("north", "south", "east", "west", "up", "down")},
-            }],
-        })
-        # one arm pointing north; the blockstate rotates it to the other five directions
-        block_model(f"cable_arm_{c}", {
-            "ambientocclusion": False,
-            "textures": {"cable": t, "particle": t},
-            "elements": [{
-                "from": [6, 6, 0], "to": [10, 10, 6],
-                "faces": {
-                    "north": face([6, 6, 10, 10], "north"),
-                    "east": face([10, 6, 16, 10]),
-                    "west": face([0, 6, 6, 10]),
-                    "up": face([6, 0, 10, 6]),
-                    "down": face([6, 10, 10, 16]),
-                },
-            }],
-        })
-    parts = []
-    for c in COLORS:
-        parts.append({"when": {"color": c}, "apply": {"model": f"{NS}:block/cable_core_{c}"}})
-        for d, r in FACING.items():
-            parts.append({"when": {"color": c, d: "true"},
-                          "apply": dict({"model": f"{NS}:block/cable_arm_{c}"}, **r)})
-    blockstate("cable", {"multipart": parts})
+        for part in ("core", "arm"):
+            stale = os.path.join(ASSETS, "models", "block", f"cable_{part}_{c}.json")
+            if os.path.exists(stale):
+                os.remove(stale)
+    block_model("cable", {"textures": {"particle": tex("cable_gray")}})
+    blockstate("cable", {"variants": {"": {"model": f"{NS}:block/cable"}}})
     item_model("cable", {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/cable"}})
     item_model("tablet", {"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/tablet"}})
 
