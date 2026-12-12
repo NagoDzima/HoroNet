@@ -37,6 +37,10 @@ public final class Patching {
             say(player, Component.translatable("horonet.device.owner_only", cabinet.ownerName()));
             return;
         }
+        if (!cabinet.mayManage(player, port)) {
+            say(player, Component.translatable("horonet.device.owner_only", cabinet.managerName(port)));
+            return;
+        }
         BlockPos pos = cabinet.getBlockPos();
         if (sneak) {
             if (cabinet.cord(port) == null) {
@@ -79,6 +83,10 @@ public final class Patching {
         }
         if (!Objects.equals(other.owner(), cabinet.owner())) {
             say(player, Component.translatable("horonet.cabinet.patch.other_owner"));
+            return;
+        }
+        if (!other.mayManage(player, first.port())) { // the shelf may hold another device by now
+            say(player, Component.translatable("horonet.device.owner_only", other.managerName(first.port())));
             return;
         }
         Component a = other.portName(first.port());

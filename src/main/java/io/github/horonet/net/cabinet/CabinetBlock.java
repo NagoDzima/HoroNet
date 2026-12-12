@@ -221,6 +221,10 @@ public class CabinetBlock extends Block implements EntityBlock {
                 say(sp, Component.translatable("horonet.device.owner_only", c.ownerName()));
                 return InteractionResult.CONSUME;
             }
+            if (!d.canConfigure(sp)) {
+                say(sp, Component.translatable("horonet.device.owner_only", d.ownerName()));
+                return InteractionResult.CONSUME;
+            }
             say(sp, Component.translatable("horonet.cabinet.removed", d.hostname()));
             ItemStack stack = c.remove(slot);
             if (!sp.getInventory().add(stack)) {

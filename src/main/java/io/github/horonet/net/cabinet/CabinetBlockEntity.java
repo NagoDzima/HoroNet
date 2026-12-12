@@ -102,6 +102,21 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         return owner.equals(p.getUUID());
     }
 
+    /**
+     * The device's own access rule on top of {@link #claim}: may this player unplug or patch this port? A shelf port
+     * needs the right to configure its device (its owner, or the console password was entered); uplinks do not.
+     */
+    public boolean mayManage(Player p, int port) {
+        NetDeviceBlockEntity d = CabinetLayout.isUplink(port) ? null : device(CabinetLayout.slotOf(port));
+        return d == null || d.canConfigure(p);
+    }
+
+    /** Who {@link #mayManage} is protecting on this port. */
+    public String managerName(int port) {
+        NetDeviceBlockEntity d = CabinetLayout.isUplink(port) ? null : device(CabinetLayout.slotOf(port));
+        return d == null ? ownerName : d.ownerName();
+    }
+
     // ------------------------------------------------------------------ shelves
 
     /** The device on a shelf (server side), or null. */

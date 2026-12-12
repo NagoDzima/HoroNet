@@ -305,4 +305,6 @@ public fields of the block entity (`host`, `router`, `sw`, `wifi`, `dhcp`, `dns`
 - Each cord adds 1 block to the segment length; `maxCableLength` applies to cables and cords together.
 - Removing a device or breaking the cabinet drops its cords; the configuration goes with the item. It stays on the
   server: the first placement or installation takes it, any other copy of the item is a fresh device.
+- Taking a device out, patching and unplugging its ports need the cabinet owner who may also configure that device
+  (its owner, or the console password entered). Breaking the cabinet is not protected, like breaking a device block.
 - A loaded device whose MAC another loaded device already has (copied block data, pick-block) gets a new MAC.
