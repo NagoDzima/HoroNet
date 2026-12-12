@@ -34,6 +34,19 @@ public final class MeClientList {
         version++;
     }
 
+    /** Optimistic count change for the player's own click; the next server packet overrides it. */
+    public void predict(MeKey key, long delta) {
+        Item i = items.get(key);
+        long count = Math.max(0, (i == null ? 0 : i.count()) + delta);
+        boolean craftable = i != null && i.craftable();
+        if (count == 0 && !craftable) {
+            items.remove(key);
+        } else {
+            items.put(key, new Item(key, count, craftable));
+        }
+        version++;
+    }
+
     public Collection<Item> items() {
         return items.values();
     }

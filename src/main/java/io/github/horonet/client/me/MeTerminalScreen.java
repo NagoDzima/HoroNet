@@ -1,6 +1,7 @@
 package io.github.horonet.client.me;
 
 import io.github.horonet.me.MeClientList;
+import io.github.horonet.me.MeKey;
 import io.github.horonet.me.MePayloads;
 import io.github.horonet.me.MeTerminalMenu;
 import io.github.horonet.me.MeText;
@@ -559,6 +560,7 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
             }
             ItemStack key = it == null ? ItemStack.EMPTY : it.key().stack(1);
             PacketDistributor.sendToServer(new MePayloads.Click(menu.containerId, key, action));
+            predict(it, action);
             swallowRelease = true;
             return true;
         }
@@ -566,6 +568,45 @@ public class MeTerminalScreen extends AbstractContainerScreen<MeTerminalMenu> {
             search.setFocused(false);
         }
         return super.mouseClicked(mx, my, button);
+    }
+
+    /**
+     * Shows the result of a left / right click before the server answers (mirrors MeTerminalMenu.handleClick).
+     * Shift and middle clicks are left to the server. The server always sends the real cursor and counts back.
+     */
+    private void predict(MeClientList.Item it, int action) {
+        ItemStack carried = menu.getCarried().copy();
+        MeKey key = it == null ? null : it.key();
+        long stored = key == null ? 0 : menu.list.count(key);
+        if (action == MeTerminalMenu.CLICK_LEFT) {
+            if (!carried.isEmpty()) {
+                menu.list.predict(MeKey.of(carried), carried.getCount());
+                menu.setCarried(ItemStack.EMPTY);
+            } else if (key != null && stored > 0) {
+                take(key, (int) Math.min(stored, key.maxStackSize()));
+            }
+        } else if (action == MeTerminalMenu.CLICK_RIGHT) {
+            if (carried.isEmpty()) {
+                if (key != null && stored > 0) {
+                    take(key, (int) ((Math.min(stored, key.maxStackSize()) + 1) / 2));
+                }
+            } else if (key != null && key.matches(carried) && carried.getCount() < carried.getMaxStackSize()) {
+                if (stored > 0) {
+                    carried.grow(1);
+                    menu.setCarried(carried);
+                    menu.list.predict(key, -1);
+                }
+            } else {
+                menu.list.predict(MeKey.of(carried), 1);
+                carried.shrink(1);
+                menu.setCarried(carried);
+            }
+        }
+    }
+
+    private void take(MeKey key, int amount) {
+        menu.setCarried(key.stack(amount));
+        menu.list.predict(key, -amount);
     }
 
     @Override

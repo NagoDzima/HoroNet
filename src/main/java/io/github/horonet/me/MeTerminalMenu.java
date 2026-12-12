@@ -24,7 +24,9 @@ import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
@@ -416,14 +418,17 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
 
     /** A click on the storage list (server). key = the entry clicked (empty = free space). */
     public void handleClick(ServerPlayer player, ItemStack keyStack, int action) {
+        MeKey key = MeKey.of(keyStack);
+        MeKey held = MeKey.of(getCarried());
         if (access == null || flooded(player) || !stillValid(player)) {
+            resync(player, key, held);
             return;
         }
         MeGrid g = access.grid(player);
         if (g == null) {
+            resync(player, key, held);
             return;
         }
-        MeKey key = MeKey.of(keyStack);
         ItemStack carried = getCarried();
         switch (action) {
             case CLICK_LEFT -> {
@@ -478,7 +483,29 @@ public class MeTerminalMenu extends AbstractContainerMenu implements MeGrid.List
             }
             default -> { }
         }
+        resync(player, key, held);
+    }
+
+    /**
+     * The client predicts its own clicks, so it always gets the real cursor and the real counts back at once, also for a
+     * click that changed nothing (rejected, storage full): vanilla would not send an unchanged cursor.
+     */
+    private void resync(ServerPlayer player, @Nullable MeKey clicked, @Nullable MeKey held) {
+        player.connection.send(new ClientboundContainerSetSlotPacket(-1, incrementStateId(), -1, getCarried().copy()));
+        if (clicked != null) {
+            pending.add(clicked);
+        }
+        if (held != null) {
+            pending.add(held);
+        }
+        lastFlush = Long.MIN_VALUE / 2;
         broadcastChanges();
+    }
+
+    @Override
+    public void clicked(int slotId, int button, ClickType type, Player player) {
+        super.clicked(slotId, button, type, player);
+        lastFlush = Long.MIN_VALUE / 2; // a player's own click shows in the list right away, not 4 ticks later
     }
 
     // ------------------------------------------------------------------ crafting grid
