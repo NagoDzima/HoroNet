@@ -55,6 +55,8 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     /** Set when the device sits in a server cabinet (never in the world itself); slot -1 = a normal block. */
     @Nullable private BlockEntity cabinet;
     private int slot = -1;
+    /** The {@link DeviceStore} record this instance writes its item data to (so writing twice makes no second copy). */
+    @Nullable private UUID itemRecord;
 
     @Nullable public HostConfig host;
     @Nullable public RouterConfig router;
@@ -290,7 +292,22 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         super.onLoad();
         if (level != null && !level.isClientSide && slot < 0) {
             DeviceIndex.add(level, worldPosition, kind);
+            claimMac();
             NetEngine.markDirty(level);
+        }
+    }
+
+    /**
+     * Registers the MAC of this loaded device; if another loaded device already has it (creative pick-block, copied
+     * block data), this one gets a new address.
+     */
+    public void claimMac() {
+        if (level != null && !level.isClientSide) {
+            long free = DeviceIndex.claimMac(level, netKey(), mac);
+            if (free != mac) {
+                mac = free;
+                setChanged();
+            }
         }
     }
 
@@ -301,6 +318,7 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
             if (slot < 0) {
                 DeviceIndex.remove(level, worldPosition);
             }
+            DeviceIndex.releaseMac(level, netKey());
             NetEngine.markDirty(level);
         }
     }
@@ -427,25 +445,44 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         return kind == Kind.ROUTER || kind == Kind.SWITCH || kind == Kind.DHCP_SERVER || kind == Kind.DNS_SERVER;
     }
 
-    /** Everything saved for this device, without the event log. */
-    public CompoundTag itemData(HolderLookup.Provider registries) {
-        CompoundTag hn = writeData(registries);
+    /**
+     * The {@code horonet:device} component of the item this device becomes (server only). Everything saved for the
+     * device, without the event log, goes to {@link DeviceStore}; the item gets the record id, kind and hostname.
+     */
+    public CustomData toItemData(ServerLevel level) {
+        if (itemRecord == null) {
+            itemRecord = UUID.randomUUID();
+        }
+        CompoundTag hn = writeData(level.registryAccess());
         hn.remove("log");
-        return hn;
+        DeviceStore.get(level.getServer()).put(itemRecord, kind, hn);
+        CompoundTag summary = new CompoundTag();
+        summary.putUUID("id", itemRecord);
+        summary.putString("kind", kind.id());
+        summary.putString("hostname", hostname());
+        return CustomData.of(summary);
     }
 
-    /** Takes the data of an item (MAC, hostname, config, password, owner). */
-    public void restore(CompoundTag hn, HolderLookup.Provider registries) {
-        readData(hn, registries);
-        configChanged();
+    /** Takes over the stored data of an item (MAC, hostname, config, password, owner), if it is still there. */
+    public void restoreFromItem(CustomData item) {
+        CompoundTag summary = item.copyTag();
+        if (!(level instanceof ServerLevel sl) || !portable(kind) || !summary.hasUUID("id")) {
+            return;
+        }
+        CompoundTag hn = DeviceStore.get(sl.getServer()).take(summary.getUUID("id"), kind);
+        if (hn != null) {
+            readData(hn, sl.registryAccess());
+            claimMac();
+            configChanged();
+        }
     }
 
-    /** Used by the loot tables (copy_components), cabinet removal and pick-block. */
+    /** Used by the loot tables (copy_components). Client pick-block gets nothing: only the server has the data. */
     @Override
     protected void collectImplicitComponents(DataComponentMap.Builder components) {
         super.collectImplicitComponents(components);
-        if (level != null && portable(kind)) {
-            components.set(HoroRegistry.DEVICE_DATA.get(), CustomData.of(itemData(level.registryAccess())));
+        if (level instanceof ServerLevel sl && portable(kind)) {
+            components.set(HoroRegistry.DEVICE_DATA.get(), toItemData(sl));
         }
     }
 
@@ -454,8 +491,8 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     protected void applyImplicitComponents(BlockEntity.DataComponentInput input) {
         super.applyImplicitComponents(input);
         CustomData data = input.get(HoroRegistry.DEVICE_DATA.get());
-        if (data != null && level != null && portable(kind)) {
-            restore(data.copyTag(), level.registryAccess());
+        if (data != null) {
+            restoreFromItem(data);
         }
     }
 

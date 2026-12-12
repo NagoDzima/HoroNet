@@ -2,7 +2,9 @@ package io.github.horonet.net.engine;
 
 import io.github.horonet.HoroNet;
 import io.github.horonet.net.Kind;
+import io.github.horonet.net.Mac;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,7 +28,28 @@ public final class DeviceIndex {
     /** Loaded server cabinets; their devices live on the shelves, not in {@link #MAP}. */
     private static final Map<ResourceKey<Level>, Set<BlockPos>> CABINETS = new HashMap<>();
 
+    /** MAC addresses of loaded devices, both ways; the keys are "dimension@netKey". */
+    private static final Map<String, Long> MAC_OF = new HashMap<>();
+    private static final Set<Long> MACS = new HashSet<>();
+
     private DeviceIndex() {}
+
+    /** Registers the device's MAC and returns it, or a fresh one if another loaded device uses it. */
+    public static long claimMac(Level level, String netKey, long mac) {
+        releaseMac(level, netKey); // the same device registering again keeps its address
+        while (!MACS.add(mac)) {
+            mac = Mac.generate();
+        }
+        MAC_OF.put(level.dimension().location() + "@" + netKey, mac);
+        return mac;
+    }
+
+    public static void releaseMac(Level level, String netKey) {
+        Long mac = MAC_OF.remove(level.dimension().location() + "@" + netKey);
+        if (mac != null) {
+            MACS.remove(mac);
+        }
+    }
 
     public static void addCabinet(Level level, BlockPos pos) {
         if (!level.isClientSide) {
@@ -76,5 +99,7 @@ public final class DeviceIndex {
     public static void onServerStopped(ServerStoppedEvent event) {
         MAP.clear();
         CABINETS.clear();
+        MAC_OF.clear();
+        MACS.clear();
     }
 }

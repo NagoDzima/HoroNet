@@ -34,8 +34,10 @@ Protocol `registrar("16")`, `mod_version` 0.17.0. Player text in lang keys (uk_u
   BlockPos values. Every place listed in the scout report (engine, `DeviceIndex`, `DeviceUi`, payloads, `Lids`,
   `Access`, `Cli` session keys, ME links by IP) must address devices by (pos, slot) with slot = -1 for blocks.
   Every device has its own MAC, stored with its data.
-- **Data travels with the item:** removing a device (or breaking the cabinet) keeps its config, MAC and hostname in
-  an item data component; installing or placing that item restores them. (Today breaking a block loses it.)
+- **Data travels with the item:** removing a device (or breaking the cabinet) keeps its config, MAC and hostname;
+  installing or placing that item restores them. (Before 0.17 breaking a block lost them.) The item component holds
+  only a record id, kind and hostname; the data, with its passwords and keys, is server saved data and is taken out
+  once, so a copied item is a fresh device.
 - **Back face ports** (visible markings): per shelf one row with the device's ports (router/switch 6, servers 1);
   a bottom row of **uplink** ports, one per cable colour that enters the cabinet's back face (max 4, colour order).
 - **Highlight** (client only): aim at a port from behind -> thick outline drawn as thin cuboid quads in

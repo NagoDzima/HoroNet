@@ -227,11 +227,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
     private static void tooltip(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
         var data = event.getItemStack().get(io.github.horonet.terminal.HoroRegistry.DEVICE_DATA.get());
         if (data != null) {
-            var tag = data.copyTag();
-            String name = tag.getString("hostname");
-            if (name.isEmpty()) {
-                name = io.github.horonet.net.Mac.shortId(tag.getLong("mac"));
-            }
+            String name = data.copyTag().getString("hostname");
             event.getToolTip().add(net.minecraft.network.chat.Component.translatable("horonet.cabinet.tooltip", name)
                     .withStyle(net.minecraft.ChatFormatting.GRAY));
         }

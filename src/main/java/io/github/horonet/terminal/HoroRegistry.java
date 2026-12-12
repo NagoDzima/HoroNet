@@ -50,7 +50,10 @@ public final class HoroRegistry {
     public static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, HoroNet.MODID);
 
-    /** Identity and config of a router / switch / server carried by its item (see NetDeviceBlockEntity). */
+    /**
+     * Which stored settings belong to a router / switch / server item: record id, kind and hostname only, since clients
+     * see item components. The settings themselves are in {@link io.github.horonet.net.DeviceStore}.
+     */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> DEVICE_DATA =
             COMPONENTS.registerComponentType("device", b -> b.persistent(CustomData.CODEC)
                     .networkSynchronized(CustomData.STREAM_CODEC));

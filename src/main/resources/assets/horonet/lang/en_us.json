@@ -256,7 +256,7 @@
   "horonet.manual.cabinet.s2": "Click a shelf with an empty hand to open the device. Sneak and click to take it out.",
   "horonet.manual.cabinet.s3": "Walk around the back: click a port, then another one (in this cabinet or one within 8 blocks). A patch cord joins them. Sneak and click a used port to unplug it.",
   "horonet.manual.cabinet.p2": "Bottom row: §luplinks§r, one for every cable colour entering the back face. Patch a device port to an uplink and the device joins that strand.",
-  "horonet.manual.cabinet.p3": "Settings, password and MAC address stay in the item when a device is taken out or the cabinet is broken; the patch cords come off. Remember: whoever holds the item holds the settings.",
+  "horonet.manual.cabinet.p3": "Settings, password and MAC address stay in the item when a device is taken out or the cabinet is broken; the patch cords come off. Remember: whoever places the item first gets the settings; a copy of it is a blank device.",
   "item.horonet.tablet": "Network Tablet",
   "horonet.kind.router": "Router",
   "horonet.kind.switch": "Switch",

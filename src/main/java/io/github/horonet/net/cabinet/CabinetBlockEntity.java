@@ -28,6 +28,8 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
@@ -45,21 +47,23 @@ import net.minecraft.world.level.block.state.BlockState;
  * <p>A shelf device is a real {@link NetDeviceBlockEntity} that is held here instead of being placed in the world
  * (same position as the cabinet, identity {@code b<pos>:<slot>}), so the engine, the CLI and the screens treat it
  * like a placed one. A patch cord is stored by both its ends (relative position, so moved structures keep them);
- * an end whose loaded partner does not agree is dropped.
+ * each end also knows the random id of the partner cabinet, and an end whose loaded partner does not agree is dropped.
  *
  * <p>Clients only get the device kinds and the cords: no configs, no passwords.
  */
-public class CabinetBlockEntity extends BlockEntity {
+public class CabinetBlockEntity extends BlockEntity implements Clearable {
     /** Longest patch cord between two cabinets. */
     public static final double MAX_CORD = 8.0;
 
-    /** One end of a patch cord: the partner cabinet (relative), its port and the shared id of the cord. */
-    public record Cord(BlockPos offset, int port, long id) {
+    /** One end of a patch cord: the partner cabinet (relative and its id), its port and the shared id of the cord. */
+    public record Cord(BlockPos offset, int port, long id, UUID cabinet) {
         public BlockPos peer(BlockPos self) {
             return self.offset(offset);
         }
     }
 
+    /** Identity of this cabinet: a patch cord holds only while the cabinet with this id is at its other end. */
+    private UUID uid = UUID.randomUUID();
     @Nullable private UUID owner;
     private String ownerName = "";
     private final NetDeviceBlockEntity[] slots = new NetDeviceBlockEntity[CabinetLayout.SLOTS];
@@ -132,8 +136,9 @@ public class CabinetBlockEntity extends BlockEntity {
         }
         CustomData data = stack.get(HoroRegistry.DEVICE_DATA.get());
         if (data != null) {
-            d.restore(data.copyTag(), level.registryAccess());
+            d.restoreFromItem(data);
         }
+        d.claimMac();
         if (d.owner() == null) {
             d.setOwner(player);
         }
@@ -145,14 +150,14 @@ public class CabinetBlockEntity extends BlockEntity {
     /** Takes a device out; the returned item carries its data. Its patch cords are unplugged. */
     public ItemStack remove(int slot) {
         NetDeviceBlockEntity d = device(slot);
-        if (d == null || level == null) {
+        if (d == null || !(level instanceof ServerLevel server)) {
             return ItemStack.EMPTY;
         }
         for (int port = 0; port < d.kind().ports(); port++) {
             disconnect(CabinetLayout.shelfPort(slot, port));
         }
         ItemStack stack = new ItemStack(d.getBlockState().getBlock());
-        stack.set(HoroRegistry.DEVICE_DATA.get(), CustomData.of(d.itemData(level.registryAccess())));
+        stack.set(HoroRegistry.DEVICE_DATA.get(), d.toItemData(server));
         d.setRemoved();
         Access.forget(level, d.netKey());
         slots[slot] = null;
@@ -248,7 +253,8 @@ public class CabinetBlockEntity extends BlockEntity {
     public boolean cordHolds(Level level, int port) {
         Cord c = cords.get(port);
         if (c == null || !level.isLoaded(c.peer(worldPosition))
-                || !(level.getBlockEntity(c.peer(worldPosition)) instanceof CabinetBlockEntity other)) {
+                || !(level.getBlockEntity(c.peer(worldPosition)) instanceof CabinetBlockEntity other)
+                || !other.uid.equals(c.cabinet())) {
             return false;
         }
         Cord back = other.cord(c.port());
@@ -259,8 +265,8 @@ public class CabinetBlockEntity extends BlockEntity {
     /** Plugs a cord between a port of this cabinet and one of {@code other} (which may be this one). */
     public void connect(int port, CabinetBlockEntity other, int otherPort) {
         long id = level == null ? 0 : level.random.nextLong();
-        cords.put(port, new Cord(other.worldPosition.subtract(worldPosition), otherPort, id));
-        other.cords.put(otherPort, new Cord(worldPosition.subtract(other.worldPosition), port, id));
+        cords.put(port, new Cord(other.worldPosition.subtract(worldPosition), otherPort, id, other.uid));
+        other.cords.put(otherPort, new Cord(worldPosition.subtract(other.worldPosition), port, id, uid));
         changed();
         other.changed();
     }
@@ -281,6 +287,21 @@ public class CabinetBlockEntity extends BlockEntity {
     }
 
     // ------------------------------------------------------------------ world
+
+    /**
+     * Whoever replaces the block on purpose without drops (/clone move, structure placement) has the data already:
+     * forget the devices, or breaking would drop a second copy of each.
+     */
+    @Override
+    public void clearContent() {
+        for (int slot = 0; slot < slots.length; slot++) {
+            if (slots[slot] != null) {
+                slots[slot].setRemoved();
+                slots[slot] = null;
+            }
+        }
+        cords.clear();
+    }
 
     /** Cabinet broken: unplug everything and drop the devices with their data. */
     void breakApart() {
@@ -339,6 +360,11 @@ public class CabinetBlockEntity extends BlockEntity {
         super.onLoad();
         if (level != null && !level.isClientSide) {
             DeviceIndex.addCabinet(level, worldPosition);
+            for (NetDeviceBlockEntity d : slots) {
+                if (d != null) {
+                    d.claimMac();
+                }
+            }
             NetEngine.markDirty(level);
         }
     }
@@ -379,6 +405,7 @@ public class CabinetBlockEntity extends BlockEntity {
             t.putInt("z", c.offset().getZ());
             t.putInt("to", c.port());
             t.putLong("id", c.id());
+            t.putUUID("cabinet", c.cabinet());
             list.add(t);
         });
         return list;
@@ -391,9 +418,9 @@ public class CabinetBlockEntity extends BlockEntity {
             int port = t.getInt("port");
             int to = t.getInt("to");
             BlockPos off = new BlockPos(t.getInt("x"), t.getInt("y"), t.getInt("z"));
-            if (CabinetLayout.validId(port) && CabinetLayout.validId(to)
+            if (CabinetLayout.validId(port) && CabinetLayout.validId(to) && t.hasUUID("cabinet")
                     && off.distSqr(BlockPos.ZERO) <= MAX_CORD * MAX_CORD) {
-                cords.put(port, new Cord(off, to, t.getLong("id")));
+                cords.put(port, new Cord(off, to, t.getLong("id"), t.getUUID("cabinet")));
             }
         }
     }
@@ -401,6 +428,7 @@ public class CabinetBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.putUUID("uid", uid);
         if (owner != null) {
             tag.putUUID("owner", owner);
         }
@@ -429,6 +457,9 @@ public class CabinetBlockEntity extends BlockEntity {
                 shown[slot] = Kind.byId(view.getString("s" + slot));
             }
             return;
+        }
+        if (tag.hasUUID("uid")) {
+            uid = tag.getUUID("uid");
         }
         owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
         ownerName = Text.clean(tag.getString("ownerName"), 16);

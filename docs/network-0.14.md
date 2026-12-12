@@ -303,4 +303,6 @@ public fields of the block entity (`host`, `router`, `sw`, `wifi`, `dhcp`, `dns`
   cabinet or in two cabinets up to 8 blocks apart with the same owner.
 - Uplink ports: one per cable colour entering the back face (at most 4). A patched uplink joins that colour strand.
 - Each cord adds 1 block to the segment length; `maxCableLength` applies to cables and cords together.
-- Removing a device or breaking the cabinet drops its cords; the configuration travels in the item.
+- Removing a device or breaking the cabinet drops its cords; the configuration goes with the item. It stays on the
+  server: the first placement or installation takes it, any other copy of the item is a fresh device.
+- A loaded device whose MAC another loaded device already has (copied block data, pick-block) gets a new MAC.

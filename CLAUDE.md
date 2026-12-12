@@ -330,7 +330,13 @@
 - Пристрій у шафі = справжній `NetDeviceBlockEntity`, якого немає у світі (`mount(cabinet, slot)`). Адреса пристрою
   скрізь (pos, slot), slot = -1 для блока; ключ `b<pos>[:slot]`. Не вигадувати фальшиві BlockPos. `DeviceIndex` тримає
   шафи окремо; `Dev.blockPos` = null для пристроїв шафи.
-- Дані їдуть з предметом: компонент `horonet:device` (router, switch, DHCP, DNS). Паролі й PSK у ньому видно клієнту.
+- Дані їдуть з предметом (router, switch, DHCP, DNS): у компоненті `horonet:device` лише `id`, `kind`, `hostname`;
+  повні дані з паролями й PSK — серверна SavedData `horonet_devices` (`net/DeviceStore`). Встановлення / розміщення
+  забирає запис, копія предмета — чистий пристрій. НЕ класти секрети в компоненти предметів чи update tag.
+- MAC: `DeviceIndex.claimMac` / `NetDeviceBlockEntity.claimMac()` (onLoad, встановлення, відновлення) — дубль серед
+  завантажених пристроїв отримує новий MAC.
+- Патч-корд дійсний лише коли в партнера той самий `uid` шафи й зворотний корд. Шафа `Clearable` (щоб /clone move не
+  дублював пристрої).
 - `engine/CableScan`: вузли Strand(pos, колір) і Jack(шафа, порт); аплінк пропускає сигнал лише коли в нього ввімкнено корд.
 - `getShape`, що читає світ або BE, небезпечний для потоку освітлення: `CableBlock` перевизначає `getLightBlock` тощо
   (без цього збереження світу з кабелями могло зависнути).
