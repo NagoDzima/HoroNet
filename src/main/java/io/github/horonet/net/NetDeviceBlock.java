@@ -225,6 +225,9 @@ public class NetDeviceBlock extends Block implements EntityBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!level.isClientSide && !state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof NetDeviceBlockEntity d) {
+                d.breakWires();
+            }
             Lids.forget(level, pos);
             Access.forget(level, "b" + pos.asLong());
             NetEngine.markDirty(level);
@@ -238,6 +241,16 @@ public class NetDeviceBlock extends Block implements EntityBlock {
                                                                   BlockPos pos, Player player,
                                                                   net.minecraft.world.InteractionHand hand,
                                                                   BlockHitResult hit) {
+        if (stack.getItem() instanceof io.github.horonet.net.wire.WireItem wire) {
+            if (isPort(state, hit.getDirection())) {
+                if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server) {
+                    io.github.horonet.net.wire.Wires.clickDevice(sp, server, pos, hit.getDirection(), hit.getLocation(),
+                            wire.color());
+                }
+                return net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            return net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
         if (stack.getItem() instanceof CableItem && isPort(state, hit.getDirection())) {
             if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server) {
                 CableRouting.clickPort(sp, server, pos, hit.getDirection());

@@ -76,7 +76,8 @@ public class CableBlockEntity extends BlockEntity {
             } else if (ns.getBlock() instanceof CabinetBlock && CabinetBlock.facing(ns) == dir) {
                 plugs.remove(dir); // the cabinet's back face takes every strand (its uplink ports)
                 next.replaceAll((c, mask) -> mask | bit);
-            } else if (ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite())) {
+            } else if (ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite())
+                    && !io.github.horonet.net.wire.Ports.wiredFace(level, n, dir.getOpposite())) {
                 DyeColor c = plug(dir);
                 plugs.put(dir, c);
                 next.merge(c, bit, (a, b) -> a | b);

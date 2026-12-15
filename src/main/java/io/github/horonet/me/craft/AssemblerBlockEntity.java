@@ -172,7 +172,7 @@ public class AssemblerBlockEntity extends MeDeviceBlockEntity {
 
     @Override
     public net.minecraft.nbt.CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag t = new CompoundTag();
+        CompoundTag t = super.getUpdateTag(registries);
         t.putBoolean("working", working);
         return t;
     }
@@ -185,13 +185,14 @@ public class AssemblerBlockEntity extends MeDeviceBlockEntity {
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
         working = tag.getBoolean("working");
+        super.handleUpdateTag(tag, registries);
     }
 
     @Override
     public void onDataPacket(net.minecraft.network.Connection net,
                              net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket pkt,
                              HolderLookup.Provider registries) {
-        working = pkt.getTag().getBoolean("working");
+        handleUpdateTag(pkt.getTag(), registries);
     }
 
     /** Everything in here, for dropping when the block breaks. */

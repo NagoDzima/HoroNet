@@ -9,6 +9,12 @@ import io.github.horonet.net.NetDeviceBlockEntity;
 import io.github.horonet.net.config.Text;
 import io.github.horonet.net.engine.DeviceIndex;
 import io.github.horonet.net.engine.NetEngine;
+import io.github.horonet.net.wire.Ports;
+import io.github.horonet.net.wire.WireEnd;
+import io.github.horonet.net.wire.WireHolder;
+import io.github.horonet.net.wire.WireIndex;
+import io.github.horonet.net.wire.WireStore;
+import io.github.horonet.net.wire.Wires;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,7 +57,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * <p>Clients only get the device kinds and the cords: no configs, no passwords.
  */
-public class CabinetBlockEntity extends BlockEntity implements Clearable {
+public class CabinetBlockEntity extends BlockEntity implements Clearable, WireHolder {
     /** Longest patch cord between two cabinets. */
     public static final double MAX_CORD = 8.0;
 
@@ -68,6 +74,8 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
     private String ownerName = "";
     private final NetDeviceBlockEntity[] slots = new NetDeviceBlockEntity[CabinetLayout.SLOTS];
     private final Map<Integer, Cord> cords = new TreeMap<>();
+    /** The free wires that end on a shelf port of this cabinet. */
+    private final WireStore wireStore = new WireStore();
     /** Client only: the device kind of every shelf (null = empty). */
     private final Kind[] shown = new Kind[CabinetLayout.SLOTS];
     /** Client only: front door animation. */
@@ -171,6 +179,7 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         for (int port = 0; port < d.kind().ports(); port++) {
             disconnect(CabinetLayout.shelfPort(slot, port));
         }
+        Wires.breakWires(this, e -> e.cabinet() && !CabinetLayout.isUplink(e.port()) && CabinetLayout.slotOf(e.port()) == slot);
         ItemStack stack = new ItemStack(d.getBlockState().getBlock());
         stack.set(HoroRegistry.DEVICE_DATA.get(), d.toItemData(server));
         d.setRemoved();
@@ -301,6 +310,47 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         changed();
     }
 
+    // ------------------------------------------------------------------ free wires
+
+    @Override
+    public WireStore wireStore() {
+        return wireStore;
+    }
+
+    @Override
+    public BlockEntity wireEntity() {
+        return this;
+    }
+
+    @Override
+    public boolean ownsEnd(WireEnd end) {
+        return end.cabinet() && end.pos().equals(worldPosition);
+    }
+
+    @Nullable
+    @Override
+    public NetDeviceBlockEntity deviceAt(WireEnd end) {
+        return ownsEnd(end) && !CabinetLayout.isUplink(end.port()) ? device(CabinetLayout.slotOf(end.port())) : null;
+    }
+
+    @Override
+    public boolean portExists(WireEnd end) {
+        NetDeviceBlockEntity d = deviceAt(end);
+        return d != null && CabinetLayout.devicePort(end.port()) < d.kind().ports();
+    }
+
+    /** The wire on a cabinet port (both sides). */
+    @Nullable
+    public io.github.horonet.net.wire.Wire wireAt(int port) {
+        return wireOn(port);
+    }
+
+    @Override
+    public void wiresChanged() {
+        changed();
+        WireIndex.update(this);
+    }
+
     // ------------------------------------------------------------------ world
 
     /**
@@ -316,6 +366,8 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
             }
         }
         cords.clear();
+        wireStore.clear();
+        WireIndex.drop(this);
     }
 
     /** Cabinet broken: unplug everything and drop the devices with their data. */
@@ -323,6 +375,7 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         for (int port : List.copyOf(cords.keySet())) {
             disconnect(port);
         }
+        Wires.breakWires(this, e -> true);
         for (int slot = 0; slot < slots.length; slot++) {
             ItemStack stack = remove(slot);
             if (!stack.isEmpty() && level != null) {
@@ -380,7 +433,10 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
                     d.claimMac();
                 }
             }
+            WireIndex.update(this);
             NetEngine.markDirty(level);
+        } else if (level != null) {
+            io.github.horonet.client.WireCache.update(worldPosition, wireStore.all());
         }
     }
 
@@ -389,7 +445,10 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         super.setRemoved();
         if (level != null && !level.isClientSide) {
             DeviceIndex.removeCabinet(level, worldPosition);
+            WireIndex.drop(this);
             NetEngine.markDirty(level);
+        } else if (level != null) {
+            io.github.horonet.client.WireCache.drop(worldPosition);
         }
         for (NetDeviceBlockEntity d : slots) {
             if (d != null) {
@@ -460,12 +519,17 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         }
         tag.put("shelves", list);
         tag.put("cords", saveCords());
+        wireStore.save(tag);
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         loadCords(tag.getList("cords", Tag.TAG_COMPOUND));
+        wireStore.load(tag);
+        if (level != null && level.isClientSide) {
+            io.github.horonet.client.WireCache.update(worldPosition, wireStore.all());
+        }
         if (tag.contains("view", Tag.TAG_COMPOUND)) { // client update
             CompoundTag view = tag.getCompound("view");
             for (int slot = 0; slot < shown.length; slot++) {
@@ -505,6 +569,7 @@ public class CabinetBlockEntity extends BlockEntity implements Clearable {
         CompoundTag t = new CompoundTag();
         t.put("view", view);
         t.put("cords", saveCords());
+        wireStore.save(t);
         return t;
     }
 

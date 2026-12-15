@@ -144,6 +144,16 @@ public final class HoroRegistry {
         BLOCK_ITEMS.add(ITEMS.<BlockItem>register("cable",
                 () -> new CableItem(CABLE.get(), new net.minecraft.world.item.Item.Properties())));
     }
+    /** Free wires: one item per dye colour (wire_white ... wire_black). */
+    public static final java.util.Map<net.minecraft.world.item.DyeColor, DeferredItem<io.github.horonet.net.wire.WireItem>> WIRES =
+            new java.util.EnumMap<>(net.minecraft.world.item.DyeColor.class);
+
+    static {
+        for (net.minecraft.world.item.DyeColor c : net.minecraft.world.item.DyeColor.values()) {
+            WIRES.put(c, ITEMS.registerItem("wire_" + c.getName(),
+                    p -> new io.github.horonet.net.wire.WireItem(p, c)));
+        }
+    }
     public static final DeferredItem<TabletItem> TABLET = ITEMS.registerItem("tablet", TabletItem::new,
             new net.minecraft.world.item.Item.Properties().stacksTo(1));
     public static final DeferredItem<ManualItem> MANUAL = ITEMS.registerItem("manual", ManualItem::new,
@@ -203,6 +213,9 @@ public final class HoroRegistry {
                         out.accept(TABLET.get());
                         for (DeferredItem<BlockItem> i : BLOCK_ITEMS) {
                             out.accept(i.get());
+                        }
+                        for (DeferredItem<io.github.horonet.net.wire.WireItem> w : WIRES.values()) {
+                            out.accept(w.get());
                         }
                     })
                     .build());

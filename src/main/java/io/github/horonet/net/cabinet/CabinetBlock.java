@@ -155,6 +155,28 @@ public class CabinetBlock extends Block implements EntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.getItem() instanceof io.github.horonet.net.wire.WireItem wire) {
+            // a wire at the back: one end (or the other) on the shelf port aimed at
+            if (hit.getDirection() == facing(state).getOpposite()) {
+                if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server
+                        && level.getBlockEntity(pos) instanceof CabinetBlockEntity c) {
+                    Vec3 p = local(state, pos, hit);
+                    boolean found = false;
+                    for (var port : c.ports().entrySet()) {
+                        if (CabinetLayout.onPort(port.getValue(), p)) {
+                            io.github.horonet.net.wire.Wires.clickCabinet(sp, server, c, port.getKey(), wire.color());
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        say(sp, Component.translatable("horonet.wire.hint"));
+                    }
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
         if (stack.getItem() instanceof io.github.horonet.net.CableItem && hit.getDirection() == facing(state).getOpposite()) {
             // a cable in hand at the back: an end of an automatic route (to the strands behind the cabinet)
             if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server) {

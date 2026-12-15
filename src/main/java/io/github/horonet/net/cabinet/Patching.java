@@ -1,6 +1,7 @@
 package io.github.horonet.net.cabinet;
 
 import io.github.horonet.HoroNet;
+import io.github.horonet.net.wire.Ports;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -44,7 +45,8 @@ public final class Patching {
         BlockPos pos = cabinet.getBlockPos();
         if (sneak) {
             if (cabinet.cord(port) == null) {
-                say(player, Component.translatable("horonet.cabinet.patch.free", cabinet.portName(port)));
+                say(player, Component.translatable(cabinet.wireAt(port) != null ? "horonet.cabinet.patch.wired"
+                        : "horonet.cabinet.patch.free", cabinet.portName(port)));
                 return;
             }
             say(player, Component.translatable("horonet.cabinet.patch.unplugged", cabinet.portName(port)));
@@ -52,7 +54,7 @@ public final class Patching {
             sound(level, pos, 0.8f);
             return;
         }
-        if (cabinet.cord(port) != null) {
+        if (busy(level, cabinet, port)) {
             say(player, Component.translatable("horonet.cabinet.patch.busy", cabinet.portName(port)));
             return;
         }
@@ -77,7 +79,7 @@ public final class Patching {
             return;
         }
         if (!level.isLoaded(from) || !(level.getBlockEntity(from) instanceof CabinetBlockEntity other)
-                || !other.ports().containsKey(first.port()) || other.cord(first.port()) != null) {
+                || !other.ports().containsKey(first.port()) || busy(level, other, first.port())) {
             say(player, Component.translatable("horonet.cabinet.patch.first_gone"));
             return;
         }
@@ -93,6 +95,11 @@ public final class Patching {
         other.connect(first.port(), cabinet, port);
         say(player, Component.translatable("horonet.cabinet.patch.done", a, cabinet.portName(port)));
         sound(level, pos, 1.8f);
+    }
+
+    /** A cord or a free wire is on the port (one rule for cables, cords and wires: {@link Ports}). */
+    private static boolean busy(ServerLevel level, CabinetBlockEntity cabinet, int port) {
+        return Ports.occupied(level, new io.github.horonet.net.wire.WireEnd(cabinet.getBlockPos(), true, port, 0));
     }
 
     private static void say(ServerPlayer player, Component text) {

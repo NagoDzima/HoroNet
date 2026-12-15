@@ -1,0 +1,20 @@
+{
+  "values": [
+    "horonet:wire_white",
+    "horonet:wire_orange",
+    "horonet:wire_magenta",
+    "horonet:wire_light_blue",
+    "horonet:wire_yellow",
+    "horonet:wire_lime",
+    "horonet:wire_pink",
+    "horonet:wire_gray",
+    "horonet:wire_light_gray",
+    "horonet:wire_cyan",
+    "horonet:wire_purple",
+    "horonet:wire_blue",
+    "horonet:wire_brown",
+    "horonet:wire_green",
+    "horonet:wire_red",
+    "horonet:wire_black"
+  ]
+}

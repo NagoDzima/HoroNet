@@ -12,6 +12,11 @@ import io.github.horonet.net.config.Text;
 import io.github.horonet.net.config.WifiConfig;
 import io.github.horonet.net.engine.DeviceIndex;
 import io.github.horonet.net.engine.NetEngine;
+import io.github.horonet.net.wire.WireEnd;
+import io.github.horonet.net.wire.WireHolder;
+import io.github.horonet.net.wire.WireIndex;
+import io.github.horonet.net.wire.WireStore;
+import io.github.horonet.net.wire.Wires;
 import io.github.horonet.terminal.HoroRegistry;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -38,7 +43,7 @@ import net.minecraft.world.phys.Vec3;
  * {@link #serverTick()}, {@link #power()}, {@link #comparator()}, {@link #saveExtra}, {@link #loadExtra} and
  * {@link #writeSync}.
  */
-public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
+public class NetDeviceBlockEntity extends BlockEntity implements NetHost, WireHolder {
     public static final int DATA_VERSION = 14;
 
     protected final Kind kind;
@@ -57,6 +62,8 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     private int slot = -1;
     /** The {@link DeviceStore} record this instance writes its item data to (so writing twice makes no second copy). */
     @Nullable private UUID itemRecord;
+    /** The free wires that end on a port of this block (never for a cabinet shelf: the cabinet stores those). */
+    private final WireStore wireStore = new WireStore();
 
     @Nullable public HostConfig host;
     @Nullable public RouterConfig router;
@@ -293,7 +300,10 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         if (level != null && !level.isClientSide && slot < 0) {
             DeviceIndex.add(level, worldPosition, kind);
             claimMac();
+            WireIndex.update(this);
             NetEngine.markDirty(level);
+        } else if (level != null && level.isClientSide && slot < 0) {
+            io.github.horonet.client.WireCache.update(worldPosition, wireStore.all());
         }
     }
 
@@ -319,7 +329,12 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
                 DeviceIndex.remove(level, worldPosition);
             }
             DeviceIndex.releaseMac(level, netKey());
+            if (slot < 0) {
+                WireIndex.drop(this);
+            }
             NetEngine.markDirty(level);
+        } else if (level != null && level.isClientSide && slot < 0) {
+            io.github.horonet.client.WireCache.drop(worldPosition);
         }
     }
 
@@ -393,6 +408,9 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.put("hn", writeData(registries));
+        if (slot < 0) {
+            wireStore.save(tag);
+        }
     }
 
     private CompoundTag writeData(HolderLookup.Provider registries) {
@@ -420,6 +438,12 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         if (tag.contains("hn", Tag.TAG_COMPOUND)) { // else older HoroNet data: start unconfigured
             readData(tag.getCompound("hn"), registries);
         }
+        if (slot < 0) {
+            wireStore.load(tag);
+            if (level != null && level.isClientSide) {
+                io.github.horonet.client.WireCache.update(worldPosition, wireStore.all());
+            }
+        }
     }
 
     private void readData(CompoundTag hn, HolderLookup.Provider registries) {
@@ -436,6 +460,73 @@ public class NetDeviceBlockEntity extends BlockEntity implements NetHost {
         loadConfig(hn.getCompound("cfg"));
         log.load(hn.getList("log", Tag.TAG_COMPOUND));
         loadExtra(hn.getCompound("extra"), registries);
+    }
+
+    // ------------------------------------------------------------------ free wires
+
+    @Override
+    public WireStore wireStore() {
+        return wireStore;
+    }
+
+    @Override
+    public BlockEntity wireEntity() {
+        return this;
+    }
+
+    @Override
+    public boolean ownsEnd(WireEnd end) {
+        return slot < 0 && !end.cabinet() && end.pos().equals(worldPosition);
+    }
+
+    @Nullable
+    @Override
+    public NetDeviceBlockEntity deviceAt(WireEnd end) {
+        return ownsEnd(end) ? this : null;
+    }
+
+    @Override
+    public boolean portExists(WireEnd end) {
+        BlockState s = getBlockState();
+        return ownsEnd(end) && s.getBlock() instanceof NetDeviceBlock nb && nb.isPort(s, end.direction())
+                && end.port() == io.github.horonet.net.wire.Ports.portOf(kind.ports(), end.direction());
+    }
+
+    @Override
+    public void wiresChanged() {
+        if (slot >= 0) {
+            return;
+        }
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+            WireIndex.update(this);
+            Wires.engineDirty(level);
+        }
+    }
+
+    /** This block is being broken: its wires go, with the items paid for them. */
+    public void breakWires() {
+        if (slot < 0) {
+            Wires.breakWires(this, e -> true);
+        }
+    }
+
+    /** Wires travel in the update tag (positions only, nothing secret); never the device data. */
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag t = new CompoundTag();
+        t.putByte("wv", (byte) 1); // never empty: an empty data packet is ignored, and the last wire must be able to go
+        if (slot < 0) {
+            wireStore.save(t);
+        }
+        return t;
+    }
+
+    @Nullable
+    @Override
+    public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return slot < 0 ? net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this) : null;
     }
 
     // ------------------------------------------------------------------ data that travels with the item

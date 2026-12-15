@@ -16,5 +16,9 @@ public final class HoroNetClient {
                         io.github.horonet.client.ManagerScreen::new));
         io.github.horonet.client.me.MeClient.register(modBus);
         modBus.addListener(io.github.horonet.client.CableModel::onBake);
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Item event) ->
+                io.github.horonet.terminal.HoroRegistry.WIRES.forEach((color, item) -> event.register(
+                        (stack, tint) -> tint == 0 ? 0xFF000000 | (color.getTextureDiffuseColor() & 0xFFFFFF) : -1,
+                        item.get())));
     }
 }

@@ -120,3 +120,17 @@ A cable without this data (pre-0.17) is one strand built from the block state (`
 - Item component `horonet:device` (router, switch, DHCP, DNS items): `id` UUID, `kind`, `hostname` only, because
   item components are synced to clients. The device's `hn` data (without the log, passwords included) is in the server
   saved data `horonet_devices` under `id` (`net/DeviceStore`); placing or installing the item takes the record out.
+
+## Free wires (0.18, `horonet:wire_<colour>`)
+Stored in the block entity of the device (standalone `NetDeviceBlockEntity`) or of the cabinet (shelf ports), saved and
+sent in the update tag under `wires` (list). A device update tag always carries the marker byte `wv` so that removing the
+last wire still produces a non-empty block entity packet. Shelf devices keep no wires of their own: the cabinet holds
+them.
+- Wire compound: `id` UUID, `owner` UUID (optional), `color` colour name, `paid` int (items charged, refunded
+  exactly), `a` / `b` end compounds {`x`,`y`,`z` int, `cab` bool, `port` int, `face` int = `Direction.ordinal()` of the
+  port face}, `pts` int array of x,y,z triples in 1/16 block (first = outside end `a`, last = outside end `b`).
+- Both ends store the same record. On load a record is dropped (silently, no refund) unless it has an end at its own
+  holder, the port exists, and a loaded partner holds an identical record; checked again every 40 ticks.
+- Packets: S2C `WireDraft(points)` (flat x,y,z triples, at most 18 points, empty = no draft); C2S
+  `WireRemove(uuid, segment)` (server finds the wire by `WireIndex`, checks reach and rights).
+

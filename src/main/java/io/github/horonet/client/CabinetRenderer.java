@@ -184,7 +184,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
             if (!CabinetLayout.onPort(c, p)) {
                 continue;
             }
-            boolean busy = be.cord(port.getKey()) != null;
+            boolean busy = be.cord(port.getKey()) != null || be.wireAt(port.getKey()) != null;
             float red = busy ? 1f : 0.2f;
             float green = busy ? 0.85f : 1f;
             float blue = busy ? 0.1f : 0.2f;

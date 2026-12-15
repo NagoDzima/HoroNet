@@ -5,6 +5,10 @@ import io.github.horonet.net.NetDeviceBlock;
 import io.github.horonet.net.cabinet.CabinetBlock;
 import io.github.horonet.net.cabinet.CabinetBlockEntity;
 import io.github.horonet.net.cabinet.CabinetLayout;
+import io.github.horonet.net.wire.Ports;
+import io.github.horonet.net.wire.Wire;
+import io.github.horonet.net.wire.WireEnd;
+import io.github.horonet.net.wire.WireHolder;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -79,6 +83,7 @@ final class CableScan {
             for (Direction face : Direction.values()) {
                 BlockPos np = d.blockPos.relative(face);
                 if (nb.isPort(ds, face) && level.isLoaded(np)
+                        && !Ports.wiredFace(level, d.blockPos, face) // a wire holds that port (the host's one card)
                         && CableBlock.plug(level, np, face.getOpposite()) != null) {
                     faces.add(face);
                 }
@@ -113,7 +118,81 @@ final class CableScan {
                 }
             }
         }
+        s.wires(level, byPos, byShelf, maxLen);
         return s;
+    }
+
+    /** Every free wire is a two-ended edge between its port refs; its length (whole blocks) counts as the limit. */
+    private void wires(ServerLevel level, Map<BlockPos, Dev> byPos, Map<Shelf, Dev> byShelf, int maxLen) {
+        List<WireHolder> holders = new ArrayList<>();
+        Set<BlockPos> cabinets = new HashSet<>();
+        for (Dev d : byPos.values()) {
+            if (d.be != null && !d.be.wireStore().isEmpty()) {
+                holders.add(d.be);
+            }
+        }
+        for (Shelf sh : byShelf.keySet()) {
+            if (cabinets.add(sh.pos()) && level.getBlockEntity(sh.pos()) instanceof CabinetBlockEntity c
+                    && !c.wireStore().isEmpty()) {
+                holders.add(c);
+            }
+        }
+        Set<java.util.UUID> done = new HashSet<>();
+        for (WireHolder h : holders) {
+            for (Wire w : h.wireStore().all()) {
+                if (!done.add(w.id)) {
+                    continue;
+                }
+                PortRef a = resolve(level, w.a, byPos, byShelf);
+                PortRef b = resolve(level, w.b, byPos, byShelf);
+                int len = w.cost();
+                for (PortRef p : new PortRef[] {a, b}) {
+                    if (p != null) {
+                        length.put(p, len);
+                    }
+                }
+                WireEnd[] ends = {w.a, w.b};
+                PortRef[] refs = {a, b};
+                if (a != null && b != null && len <= maxLen) {
+                    peer.put(a, b);
+                    peer.put(b, a);
+                    state.put(a, PortState.UP);
+                    state.put(b, PortState.UP);
+                } else if (len > maxLen) {
+                    for (PortRef p : new PortRef[] {a, b}) {
+                        if (p != null) {
+                            state.put(p, PortState.TOO_LONG);
+                        }
+                    }
+                } else {
+                    // one end is not in the engine: unloaded chunk, or a device that is no longer there
+                    for (int i = 0; i < 2; i++) {
+                        PortRef mine = refs[i];
+                        WireEnd other = ends[1 - i];
+                        if (mine != null) {
+                            state.put(mine, level.isLoaded(other.pos()) ? PortState.UNPLUGGED : PortState.UNLOADED);
+                        }
+                    }
+                }
+                // a host's one card counts as wired
+                for (WireEnd e : ends) {
+                    Dev d = e.cabinet() ? null : byPos.get(e.pos());
+                    if (d != null && d.kind.ports() == 1) {
+                        nicFace.put(d.key, e.direction());
+                    }
+                }
+            }
+        }
+    }
+
+    @Nullable
+    private PortRef resolve(ServerLevel level, WireEnd e, Map<BlockPos, Dev> byPos, Map<Shelf, Dev> byShelf) {
+        if (e.cabinet()) {
+            Dev d = byShelf.get(new Shelf(e.pos(), CabinetLayout.slotOf(e.port())));
+            return d == null ? null : new PortRef(d.key, CabinetLayout.devicePort(e.port()));
+        }
+        Dev d = byPos.get(e.pos());
+        return d == null ? null : new PortRef(d.key, e.port());
     }
 
     private End faceEnd(Dev dev, Direction face) {

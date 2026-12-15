@@ -115,6 +115,9 @@ public class CableBlock extends Block implements EntityBlock {
     /** The colour a device on side dir of the cable at pos is plugged into (null: no cable there). */
     @Nullable
     public static DyeColor plug(BlockGetter level, BlockPos pos, Direction dir) {
+        if (io.github.horonet.net.wire.Ports.wiredFace(level, pos.relative(dir), dir.getOpposite())) {
+            return null; // a free wire holds that port (a host's single card): the cable does not plug in
+        }
         if (level.getBlockEntity(pos) instanceof CableBlockEntity be) {
             return be.plug(dir);
         }
@@ -148,7 +151,8 @@ public class CableBlock extends Block implements EntityBlock {
             BlockState ns = level.getBlockState(n);
             boolean on = ns.getBlock() instanceof CableBlock ? strands(level, n).containsKey(color)
                     : ns.getBlock() instanceof CabinetBlock && CabinetBlock.facing(ns) == dir
-                    || ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite());
+                    || ns.getBlock() instanceof NetDeviceBlock d && d.isPort(ns, dir.getOpposite())
+                    && !io.github.horonet.net.wire.Ports.wiredFace(level, n, dir.getOpposite());
             state = state.setValue(e.getValue(), on);
         }
         return state;

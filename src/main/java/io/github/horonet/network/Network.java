@@ -12,7 +12,7 @@ public final class Network {
     private Network() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("16");
+        PayloadRegistrar registrar = event.registrar("17");
         io.github.horonet.me.MePayloads.register(registrar);
         io.github.horonet.me.craft.CraftPayloads.register(registrar);
 
@@ -44,6 +44,14 @@ public final class Network {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) {
                         MenuTracker.onPinSlot(player, payload.pinId(), payload.slot(), payload.button(), payload.shift());
+                    }
+                });
+        registrar.playToClient(WireDraftPayload.TYPE, WireDraftPayload.STREAM_CODEC,
+                (payload, context) -> io.github.horonet.client.WireClient.handleDraft(payload));
+        registrar.playToServer(WireRemovePayload.TYPE, WireRemovePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        io.github.horonet.net.wire.Wires.onRemove(player, payload.id(), payload.segment());
                     }
                 });
         registrar.playToClient(NetworkItemsPayload.TYPE, NetworkItemsPayload.STREAM_CODEC,

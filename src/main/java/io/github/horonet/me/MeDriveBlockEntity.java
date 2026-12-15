@@ -155,7 +155,7 @@ public class MeDriveBlockEntity extends MeDeviceBlockEntity implements Container
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag t = new CompoundTag();
+        CompoundTag t = super.getUpdateTag(registries);
         t.putIntArray("leds", leds.clone());
         t.putBoolean("online", ledOnline);
         return t;
@@ -169,11 +169,12 @@ public class MeDriveBlockEntity extends MeDeviceBlockEntity implements Container
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
         readLeds(tag);
+        super.handleUpdateTag(tag, registries);
     }
 
     @Override
     public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderLookup.Provider registries) {
-        readLeds(pkt.getTag());
+        handleUpdateTag(pkt.getTag(), registries);
     }
 
     private void readLeds(CompoundTag tag) {

@@ -304,6 +304,10 @@ public final class CableRouting {
         if (!isPort) {
             return Component.translatable("horonet.route.not_port");
         }
+        io.github.horonet.net.wire.WireEnd end = io.github.horonet.net.wire.Ports.deviceEnd(level, port.device(), port.face());
+        if (end != null && io.github.horonet.net.wire.Ports.occupied(level, end)) {
+            return Component.translatable("horonet.route.busy"); // a cable, patch cord or wire already uses that port
+        }
         BlockState cs = level.getBlockState(port.cell());
         if (cs.getBlock() instanceof CableBlock) {
             return Component.translatable("horonet.route.busy");
