@@ -14,25 +14,24 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The mesh of one patch cord: an RJ45 style plug at each end sitting in its port, and between them a round-ish cable
- * (an octagon of 2 px across, smooth normals) swept along a smooth curve. The cord leaves each plug straight out of
- * the back face and then sags like a hanging cable (more for a longer cord). The mesh is built once per cord
- * (see {@link Key}); each frame only the light is refreshed (every half second) and the cached vertices are emitted.
+ * The mesh of one patch cord: a thin cable (1 px square section) with a small dark plug at each end. The cord leaves
+ * the port about 1 px straight out of the back face, bends and then hangs as if pulled down by gravity (a smooth
+ * droop that is deeper for a longer cord, but bounded). It never enters the cabinet bodies and never goes below the
+ * floor line. The mesh is built once per cord (see {@link Key}); each frame only the light is refreshed (every half
+ * second) and the cached vertices are emitted.
  *
  * <p>All coordinates are blocks relative to the cabinet that draws the cord. Winding is checked against the outward
  * normal while building, so every face is single sided.
  */
 final class PatchCord {
     private static final double PX = 1 / 16.0;
-    private static final int RINGS = 28;
-    private static final int SIDES = 8;
-    /** Half thickness (apothem) of the cable: 2 px across. */
-    private static final double CABLE = 1.0 * PX;
-    private static final double RADIUS = CABLE / Math.cos(Math.PI / SIDES);
+    private static final int RINGS = 24;
+    private static final int SIDES = 4;
+    /** Half thickness of the cable: 1 px across. */
+    private static final double CABLE = 0.5 * PX;
+    private static final double RADIUS = CABLE * Math.sqrt(2); // corner distance of the square
 
-    private static final int PLASTIC = 0xD9DEE3;
-    private static final int LATCH = 0xB3BAC2;
-    private static final int GOLD = 0xCDAA4E;
+    private static final int PLUG = 0x2E3238;
 
     /** Identity of a cord's geometry: when any of it changes the mesh is rebuilt. */
     record Key(BlockPos self, BlockPos far, int port, int farPort, Direction facingA, Direction facingB, double ax,
@@ -60,27 +59,21 @@ final class PatchCord {
      */
     static PatchCord build(Vec3 a, Vec3 outA, Vec3 b, Vec3 outB, AABB bodyA, AABB bodyB, int color) {
         PatchCord m = new PatchCord();
-        int boot = darker(color, 0.85);
-        Vec3 startA = m.plug(a, outA, boot);
-        Vec3 startB = m.plug(b, outB, boot);
+        Vec3 startA = m.plug(a, outA);
+        Vec3 startB = m.plug(b, outB);
         m.cable(startA, outA, startB, outB, bodyA, bodyB, color);
         return m;
     }
 
     // ------------------------------------------------------------------ plug
 
-    /** An RJ45 plug whose tip is in the port at p, pointing out along n; returns where the cable leaves it. */
-    private Vec3 plug(Vec3 p, Vec3 n, int bootColor) {
+    /** A small dark plug in the port at p, pointing out along n (about 1 px); returns where the cable leaves it. */
+    private Vec3 plug(Vec3 p, Vec3 n) {
         Vec3 up = new Vec3(0, 1, 0);
         Vec3 side = n.cross(up).normalize();
-        int ring = sample(p.add(n.scale(2 * PX)));
-        // along n, across (side), up: [from, to] in px
-        // never wider than 2 px: the ports of a shelf are 2.2 px apart
-        box(p, n, side, up, -0.3, 0.6, 1.5, 1.3, GOLD, ring);          // contacts, pushed into the jack
-        box(p, n, side, up, 0.6, 3.2, 2.0, 2.0, PLASTIC, ring);        // body
-        box(p, n, side, up, 1.0, 3.0, 0.8, 2.0, LATCH, ring, 1.0, 1.55); // the latch on top (extra height range)
-        box(p, n, side, up, 3.2, 4.8, 2.0, 2.0, bootColor, ring);      // strain relief
-        return p.add(n.scale(4.8 * PX));
+        int ring = sample(p.add(n.scale(1.5 * PX)));
+        box(p, n, side, up, 0.0, 1.0, 1.8, 1.4, PLUG, ring);
+        return p.add(n.scale(1.0 * PX));
     }
 
     private void box(Vec3 p, Vec3 n, Vec3 s, Vec3 u, double n0, double n1, double width, double height, int color,
@@ -112,19 +105,23 @@ final class PatchCord {
 
     private void cable(Vec3 p0, Vec3 n0, Vec3 p3, Vec3 n3, AABB bodyA, AABB bodyB, int color) {
         double length = p0.distanceTo(p3);
-        double lead = Math.max(0.14, Math.min(0.8, 0.28 * length));
-        Vec3 p1 = p0.add(n0.scale(lead));
-        Vec3 p2 = p3.add(n3.scale(lead));
-        double sag = Math.min(1.3, 0.1 + 0.09 * length);
+        // hermite leaving each plug straight out; the gravity droop does the bending
+        double lead = 0.1;
+        Vec3 m0 = n0.scale(lead);
+        Vec3 m1 = n3.scale(-lead);
+        double sag = Math.min(0.8, 0.07 + 0.11 * length);
+        Vec3 bow = n0.add(n3).scale(0.5 * 0.02);
         Vec3[] pts = new Vec3[RINGS + 1];
-        double floor = Math.min(bodyA.minY, bodyB.minY) + RADIUS;
+        double floor = Math.min(bodyA.minY, bodyB.minY) + CABLE;
         for (int k = 0; k <= RINGS; k++) {
             double t = k / (double) RINGS;
-            double u = 1 - t;
-            Vec3 q = p0.scale(u * u * u).add(p1.scale(3 * u * u * t)).add(p2.scale(3 * u * t * t))
-                    .add(p3.scale(t * t * t));
-            double s = Math.sin(Math.PI * t);
-            Vec3 hung = keepOut(keepOut(q.add(0, -sag * s * s, 0), bodyA, n0), bodyB, n3);
+            double t2 = t * t;
+            double t3 = t2 * t;
+            Vec3 q = p0.scale(2 * t3 - 3 * t2 + 1).add(m0.scale(t3 - 2 * t2 + t)).add(p3.scale(-2 * t3 + 3 * t2))
+                    .add(m1.scale(t3 - t2));
+            double s = Math.pow(Math.sin(Math.PI * t), 1.5);
+            Vec3 hung = q.add(0, -sag * s, 0).add(bow.scale(s));
+            hung = keepOut(keepOut(hung, bodyA, n0), bodyB, n3);
             // a cord is never lower than the cabinets stand: it lies on the floor instead of sinking into it
             pts[k] = hung.y < floor ? new Vec3(hung.x, floor, hung.z) : hung;
         }
@@ -141,10 +138,10 @@ final class PatchCord {
             }
             Vec3 bin = t.cross(nrm).normalize();
             for (int j = 0; j < SIDES; j++) {
-                double phi = (j + 0.5) * 2 * Math.PI / SIDES;
+                double phi = (j + 0.5) * 2 * Math.PI / SIDES; // corners of the square
                 Vec3 radial = nrm.scale(Math.cos(phi)).add(bin.scale(Math.sin(phi)));
                 ring[k][j] = pts[k].add(radial.scale(RADIUS));
-                normal[k][j] = radial;
+                normal[k][j] = nrm.scale(Math.cos(phi + Math.PI / SIDES)).add(bin.scale(Math.sin(phi + Math.PI / SIDES)));
             }
         }
         int[] sampleOf = new int[RINGS + 1];

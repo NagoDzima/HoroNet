@@ -95,7 +95,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
         }
     };
     /** A cord without a colour of its own (between two shelf ports). */
-    private static final int NEUTRAL_CORD = 0x4A82C4;
+    private static final int NEUTRAL_CORD = 0x4B5058;
 
     private static void cords(CabinetBlockEntity be, PoseStack pose, MultiBufferSource buffers) {
         if (be.cords().isEmpty() || be.getLevel() == null) {
@@ -126,6 +126,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
             int color = CabinetLayout.isUplink(id) ? CabinetLayout.uplinkColor(id).getTextureDiffuseColor() & 0xFFFFFF
                     : CabinetLayout.isUplink(cord.port())
                     ? CabinetLayout.uplinkColor(cord.port()).getTextureDiffuseColor() & 0xFFFFFF : NEUTRAL_CORD;
+            color = muted(color);
             PatchCord.Key key = new PatchCord.Key(pos, far, id, cord.port(), fa, fb, a[0], a[1], b[0], b[1], color);
             PatchCord mesh = MESHES.get(key);
             if (mesh == null) {
@@ -141,6 +142,14 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
         }
     }
 
+    /** Mixes a strand colour towards the dark neutral so the thin cord does not shout. */
+    private static int muted(int c) {
+        int r = (int) ((c >> 16 & 255) * 0.6 + 0x4B * 0.4);
+        int g = (int) ((c >> 8 & 255) * 0.6 + 0x50 * 0.4);
+        int b = (int) ((c & 255) * 0.6 + 0x58 * 0.4);
+        return r << 16 | g << 8 | b;
+    }
+
     @Override
     public boolean shouldRenderOffScreen(CabinetBlockEntity be) {
         return true; // a cord may be in view while its cabinet is not
@@ -152,7 +161,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
         for (CabinetBlockEntity.Cord c : be.cords().values()) {
             box = box.minmax(new AABB(c.peer(be.getBlockPos())));
         }
-        return box.inflate(1.6); // the cord sags below and leaves the back face
+        return box.inflate(1.2); // the cord sags below and leaves the back face
     }
 
     // ------------------------------------------------------------------ highlight
