@@ -460,7 +460,8 @@ def shade(c, k):
 
 
 def cable():
-    """One texture per dye colour. The 4px tube uses rows/columns 6..9: 6 and 9 are its dark edges."""
+    """One texture per dye colour. Every strand is 2x2 px, so faces show only a sliver of this texture: plain
+    colour with a little grain, no pattern that would look different from lane to lane."""
     for name, h in DYE.items():
         base = hexc(h)
         if name in ("gray", "black", "brown", "blue", "green"):
@@ -469,16 +470,7 @@ def cable():
         img = Canvas(fill=base)
         for y in range(16):
             for x in range(16):
-                k = 1.0 + (rnd.random() - 0.5) * 0.12
-                if x in (6, 9) or y in (6, 9):
-                    k *= 0.62
-                elif x == 7 or y == 7:
-                    k *= 1.18
-                img.px(x, y, shade(base, k))
-        # the core: a little metal collar
-        img.rect(6, 6, 9, 9, hexc("6a7080"))
-        img.rect(7, 7, 8, 8, shade(base, 1.0))
-        img.px(6, 6, hexc("a0a8b8"))
+                img.px(x, y, shade(base, 1.0 + (rnd.random() - 0.5) * 0.10))
         img.save(os.path.join(BLOCK, f"cable_{name}.png"))
 
 

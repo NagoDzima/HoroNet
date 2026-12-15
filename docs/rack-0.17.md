@@ -55,3 +55,19 @@ Protocol `registrar("16")`, `mod_version` 0.17.0. Player text in lang keys (uk_u
 ## Quality bars
 No item or config loss, chunk-safe (`isLoaded`), server-authoritative, payload/flood limits, no per-tick world
 scans, text fits (`TextFit`), inventory key closes screens (`ScreenKeys`). Guide chapter and docs updated.
+
+## 0.17.1 follow-up (cables and patch cords)
+
+- **Strands are 2x2 px** (single: centred 7..9, hit box 4x4; bundle: 8x8 core of 4x4 lanes, one per colour, see
+  `tools/textures/cable_layout.py` -> `net/CableLayoutData.java`). `CableGeometry` picks the aimed strand by ray. A lone strand next to a bundle steps sideways into its colour lane (4 px from
+  the centre), so single and bundle blocks meet without a jump.
+  `tools/textures/preview_cables.py` draws cross-sections, corners, T and the plug on every device kind and lists
+  coplanar faces of different colours (must be none).
+- **Patch cords** (`client/PatchCord`): RJ45 plug (contacts, body, latch, two-step boot) in each port, a 2 px octagonal
+  cord leaving the back face straight, sagging like a hanging cable (sag grows with length, capped), pushed out of
+  both cabinets, light sampled along the cord, colour = uplink colour or a neutral blue. Meshes are cached per cord.
+- **Auto-route** (`net/CableRouting`, server only, no payload): cable in hand, click a device port or a cabinet back,
+  then another port or a loose cable end within 30 s. A* with corner and crossing penalties, 30 000 node cap,
+  search box = ends +- 8. Atomic (rollback), one cable item per cell, creative free, never plugs into a third port or
+  joins a strand of its own colour (except the goal). Refusals are action-bar messages (`horonet.route.*`).
+

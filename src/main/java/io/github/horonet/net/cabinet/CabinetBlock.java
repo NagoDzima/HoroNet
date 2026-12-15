@@ -155,6 +155,13 @@ public class CabinetBlock extends Block implements EntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.getItem() instanceof io.github.horonet.net.CableItem && hit.getDirection() == facing(state).getOpposite()) {
+            // a cable in hand at the back: an end of an automatic route (to the strands behind the cabinet)
+            if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server) {
+                io.github.horonet.net.CableRouting.clickPort(sp, server, pos, hit.getDirection());
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if (hit.getDirection() != facing(state) || !player.mayBuild() || !CabinetBlockEntity.accepts(stack)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }

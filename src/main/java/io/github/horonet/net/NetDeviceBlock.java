@@ -232,6 +232,21 @@ public class NetDeviceBlock extends Block implements EntityBlock {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
+    /** A cable in hand used on a port: start or finish an automatic route (sneaking still places a cable). */
+    @Override
+    protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
+                                                                  BlockPos pos, Player player,
+                                                                  net.minecraft.world.InteractionHand hand,
+                                                                  BlockHitResult hit) {
+        if (stack.getItem() instanceof CableItem && isPort(state, hit.getDirection())) {
+            if (player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel server) {
+                CableRouting.clickPort(sp, server, pos, hit.getDirection());
+            }
+            return net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
                                                BlockHitResult hit) {

@@ -60,7 +60,7 @@ public class CableBlock extends Block implements EntityBlock {
 
     private static final Map<ShapeKey, VoxelShape> SHAPES = new ConcurrentHashMap<>();
 
-    private record ShapeKey(Map<DyeColor, Integer> strands, List<BlockState> devices) {
+    private record ShapeKey(Map<DyeColor, Integer> strands, List<BlockState> devices, int bundles) {
     }
 
     public CableBlock(Properties properties) {
@@ -139,7 +139,8 @@ public class CableBlock extends Block implements EntityBlock {
 
     // ------------------------------------------------------------------ placement
 
-    private static BlockState withConnections(BlockState state, BlockGetter level, BlockPos pos) {
+    /** The state of a cable of the state's colour with the side flags a placement at pos would give it. */
+    public static BlockState withConnections(BlockState state, BlockGetter level, BlockPos pos) {
         DyeColor color = state.getValue(COLOR);
         for (Map.Entry<Direction, BooleanProperty> e : SIDES.entrySet()) {
             Direction dir = e.getKey();
@@ -155,7 +156,43 @@ public class CableBlock extends Block implements EntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        return withConnections(defaultBlockState(), ctx.getLevel(), ctx.getClickedPos());
+        BlockState state = defaultBlockState().setValue(COLOR, placementColor(ctx));
+        return withConnections(state, ctx.getLevel(), ctx.getClickedPos());
+    }
+
+    /**
+     * A cable placed against a cable continues that strand (the one aimed at); next to the loose ends of exactly
+     * one colour it continues that colour; else gray. (Before 0.17.1 it was always gray, which does not touch a
+     * dyed run.)
+     */
+    private DyeColor placementColor(BlockPlaceContext ctx) {
+        Level level = ctx.getLevel();
+        BlockPos pos = ctx.getClickedPos();
+        BlockPos from = pos.relative(ctx.getClickedFace().getOpposite());
+        if (!from.equals(pos) && level.getBlockState(from).getBlock() instanceof CableBlock) {
+            DyeColor aimed = strandAt(level, from, ctx.getClickLocation(), ctx.getClickedFace(), ctx.getPlayer());
+            // only a loose end is continued: against the middle of a run the new cable would make a T with 3 ends
+            if (Integer.bitCount(strands(level, from).getOrDefault(aimed, 0)) <= 1) {
+                return aimed;
+            }
+        }
+        DyeColor found = null;
+        for (Direction d : Direction.values()) {
+            BlockPos n = pos.relative(d);
+            if (!level.isLoaded(n) || !(level.getBlockState(n).getBlock() instanceof CableBlock)) {
+                continue;
+            }
+            for (Map.Entry<DyeColor, Integer> e : strands(level, n).entrySet()) {
+                // a loose end: at most one connection (towards us or elsewhere)
+                if (Integer.bitCount(e.getValue()) <= 1) {
+                    if (found != null && found != e.getKey()) {
+                        return DyeColor.GRAY;
+                    }
+                    found = e.getKey();
+                }
+            }
+        }
+        return found != null ? found : DyeColor.GRAY;
     }
 
     @Override
@@ -186,11 +223,14 @@ public class CableBlock extends Block implements EntityBlock {
 
     // ------------------------------------------------------------------ interaction
 
-    /** The strand at a world position on (or near) the cable's surface. */
-    public static DyeColor strandAt(Level level, BlockPos pos, Vec3 hit) {
+    /** The strand a player aims at: the one the line of sight from the eye through the hit point meets first. */
+    public static DyeColor strandAt(Level level, BlockPos pos, Vec3 hit, Direction face, @Nullable Player player) {
         Map<DyeColor, Integer> strands = strands(level, pos);
-        List<CableGeometry.Part> parts = CableGeometry.build(strands, CableGeometry.devices(level, pos, strands));
-        return CableGeometry.strandAt(parts, hit.subtract(Vec3.atLowerCornerOf(pos)).scale(16));
+        List<CableGeometry.Part> parts = CableGeometry.build(strands, CableGeometry.devices(level, pos, strands),
+                CableGeometry.bundleSides(level, pos, strands), false);
+        Vec3 origin = Vec3.atLowerCornerOf(pos);
+        Vec3 eye = player == null ? null : player.getEyePosition().subtract(origin).scale(16);
+        return CableGeometry.strandAt(parts, hit.subtract(origin).scale(16), face, eye);
     }
 
     public static Component colorName(DyeColor color) {
@@ -204,7 +244,7 @@ public class CableBlock extends Block implements EntityBlock {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof CableBlockEntity be) {
-            DyeColor aimed = strandAt(level, pos, hit.getLocation());
+            DyeColor aimed = strandAt(level, pos, hit.getLocation(), hit.getDirection(), player);
             DyeColor to = dye.getDyeColor();
             if (aimed == to) {
                 return ItemInteractionResult.CONSUME;
@@ -267,7 +307,7 @@ public class CableBlock extends Block implements EntityBlock {
                     .scale(player.blockInteractionRange() + 1));
             BlockHitResult hit = state.getShape(level, pos).clip(eye, end, pos);
             if (hit != null) {
-                be.removeStrand(server, strandAt(level, pos, hit.getLocation()));
+                be.removeStrand(server, strandAt(level, pos, hit.getLocation(), hit.getDirection(), player));
                 if (!player.hasInfiniteMaterials()) {
                     popResource(level, pos, new ItemStack(this));
                 }
@@ -324,10 +364,11 @@ public class CableBlock extends Block implements EntityBlock {
             strands = legacyStrands(state);
         }
         BlockState[] devices = CableGeometry.devices(level, pos, strands);
-        ShapeKey key = new ShapeKey(new EnumMap<>(strands), Arrays.asList(devices));
+        int bundles = CableGeometry.bundleSides(level, pos, strands);
+        ShapeKey key = new ShapeKey(new EnumMap<>(strands), Arrays.asList(devices), bundles);
         VoxelShape cached = SHAPES.get(key);
         if (cached == null) {
-            cached = shape(CableGeometry.build(strands, devices));
+            cached = shape(CableGeometry.build(strands, devices, bundles, true));
             SHAPES.put(key, cached);
         }
         return cached;

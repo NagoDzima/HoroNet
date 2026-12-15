@@ -6,6 +6,7 @@ import io.github.horonet.net.Kind;
 import io.github.horonet.net.cabinet.CabinetBlock;
 import io.github.horonet.net.cabinet.CabinetBlockEntity;
 import io.github.horonet.net.cabinet.CabinetLayout;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -34,11 +35,6 @@ import net.neoforged.neoforge.client.model.data.ModelData;
  */
 public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> {
     private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
-    private static final int SEGMENTS = 16;
-    private static final double CORD_HALF = 0.55 / 16;
-    /** Cords between two device ports, by the port they start at. */
-    private static final DyeColor[] CORD_COLORS = {DyeColor.LIGHT_BLUE, DyeColor.ORANGE, DyeColor.LIME,
-            DyeColor.MAGENTA, DyeColor.WHITE, DyeColor.RED};
 
     public CabinetRenderer(BlockEntityRendererProvider.Context ctx) {
     }
@@ -73,7 +69,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
             // jack models are modelled around x = 8, y = 8
             model(name, st, pose, buffers, port.getValue()[0] - 8, port.getValue()[1] - 8, light, overlay);
         }
-        cords(be, pose, buffers, light);
+        cords(be, pose, buffers);
     }
 
     /** Draws a standalone model of the north frame, turned like the cabinet and moved by (dx, dy) pixels. */
@@ -91,7 +87,17 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
 
     // ------------------------------------------------------------------ cords
 
-    private static void cords(CabinetBlockEntity be, PoseStack pose, MultiBufferSource buffers, int light) {
+    /** Cord meshes by what they depend on; drawn on the render thread only. */
+    private static final Map<PatchCord.Key, PatchCord> MESHES = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<PatchCord.Key, PatchCord> eldest) {
+            return size() > 256;
+        }
+    };
+    /** A cord without a colour of its own (between two shelf ports). */
+    private static final int NEUTRAL_CORD = 0x4A82C4;
+
+    private static void cords(CabinetBlockEntity be, PoseStack pose, MultiBufferSource buffers) {
         if (be.cords().isEmpty() || be.getLevel() == null) {
             return;
         }
@@ -117,45 +123,21 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
             }
             Direction fa = CabinetBlock.facing(be.getBlockState());
             Direction fb = CabinetBlock.facing(other.getBlockState());
-            Vec3 shift = Vec3.atLowerCornerOf(far.subtract(pos));
-            Vec3 p0 = CabinetLayout.toWorld(fa, a[0], a[1], 16.3);
-            Vec3 p3 = CabinetLayout.toWorld(fb, b[0], b[1], 16.3).add(shift);
-            double sag = 0.1 + 0.05 * p0.distanceTo(p3) + 0.015 * (id % 7);
-            Vec3 p1 = p0.add(Vec3.atLowerCornerOf(fa.getOpposite().getNormal()).scale(0.3)).add(0, -sag, 0);
-            Vec3 p2 = p3.add(Vec3.atLowerCornerOf(fb.getOpposite().getNormal()).scale(0.3)).add(0, -sag, 0);
-            DyeColor color = CabinetLayout.isUplink(id) ? CabinetLayout.uplinkColor(id)
-                    : CabinetLayout.isUplink(cord.port()) ? CabinetLayout.uplinkColor(cord.port())
-                    : CORD_COLORS[id % CORD_COLORS.length];
-            Vec3 last = p0;
-            for (int i = 1; i <= SEGMENTS; i++) {
-                double t = i / (double) SEGMENTS;
-                double u = 1 - t;
-                Vec3 next = p0.scale(u * u * u).add(p1.scale(3 * u * u * t)).add(p2.scale(3 * u * t * t))
-                        .add(p3.scale(t * t * t));
-                prism(out, pose.last(), last, next, color.getTextureDiffuseColor(), light);
-                last = next;
+            int color = CabinetLayout.isUplink(id) ? CabinetLayout.uplinkColor(id).getTextureDiffuseColor() & 0xFFFFFF
+                    : CabinetLayout.isUplink(cord.port())
+                    ? CabinetLayout.uplinkColor(cord.port()).getTextureDiffuseColor() & 0xFFFFFF : NEUTRAL_CORD;
+            PatchCord.Key key = new PatchCord.Key(pos, far, id, cord.port(), fa, fb, a[0], a[1], b[0], b[1], color);
+            PatchCord mesh = MESHES.get(key);
+            if (mesh == null) {
+                Vec3 shift = Vec3.atLowerCornerOf(far.subtract(pos));
+                Vec3 p0 = CabinetLayout.toWorld(fa, a[0], a[1], 16.2);
+                Vec3 p1 = CabinetLayout.toWorld(fb, b[0], b[1], 16.2).add(shift);
+                AABB cell = new AABB(0, 0, 0, 1, 1, 1);
+                mesh = PatchCord.build(p0, Vec3.atLowerCornerOf(fa.getOpposite().getNormal()), p1,
+                        Vec3.atLowerCornerOf(fb.getOpposite().getNormal()), cell, cell.move(shift), color);
+                MESHES.put(key, mesh);
             }
-        }
-    }
-
-    /** A square rod from a to b. */
-    private static void prism(VertexConsumer out, PoseStack.Pose pose, Vec3 a, Vec3 b, int color, int light) {
-        Vec3 along = b.subtract(a).normalize();
-        Vec3 side = along.cross(Math.abs(along.y) > 0.99 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
-        Vec3 up = side.cross(along).normalize();
-        Vec3[] offsets = {side.add(up), up.subtract(side), side.add(up).scale(-1), side.subtract(up)};
-        for (int i = 0; i < 4; i++) {
-            Vec3 o0 = offsets[i].scale(CORD_HALF);
-            Vec3 o1 = offsets[(i + 1) % 4].scale(CORD_HALF);
-            Vec3 n = offsets[i].add(offsets[(i + 1) % 4]).normalize();
-            Vec3[] quad = {a.add(o0), a.add(o1), b.add(o1), b.add(o0)};
-            // both windings: the rod must show from any side
-            for (int v = 0; v < 8; v++) {
-                Vec3 p = quad[v < 4 ? v : 7 - v];
-                out.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(0xFF000000 | color)
-                        .setUv(0.5f, 0.5f).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
-                        .setLight(light).setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
-            }
+            mesh.draw(out, pose.last(), be.getLevel(), pos, be.getLevel().getGameTime());
         }
     }
 
@@ -170,7 +152,7 @@ public class CabinetRenderer implements BlockEntityRenderer<CabinetBlockEntity> 
         for (CabinetBlockEntity.Cord c : be.cords().values()) {
             box = box.minmax(new AABB(c.peer(be.getBlockPos())));
         }
-        return box.inflate(1.0);
+        return box.inflate(1.6); // the cord sags below and leaves the back face
     }
 
     // ------------------------------------------------------------------ highlight

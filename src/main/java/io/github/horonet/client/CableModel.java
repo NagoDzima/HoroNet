@@ -73,7 +73,8 @@ public final class CableModel implements IDynamicBakedModel {
         if (map == null) { // an old cable without a block entity on this client
             map = CableBlock.legacyStrands(state);
         }
-        return data.derive().with(PARTS, CableGeometry.build(map, CableGeometry.devices(level, pos, map))).build();
+        return data.derive().with(PARTS, CableGeometry.build(map, CableGeometry.devices(level, pos, map),
+                CableGeometry.bundleSides(level, pos, map), false)).build();
     }
 
     @Override
